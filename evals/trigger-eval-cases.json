@@ -1,0 +1,49 @@
+{
+  "expected_skills": [
+    "aligning-and-planning",
+    "diagnosing-systematically",
+    "implementing-with-tdd",
+    "kgflow-grounded-loop",
+    "orchestrating-agentic-workflows",
+    "retrospecting-and-authoring-skills",
+    "verifying-and-reviewing"
+  ],
+  "max_skill_lines": 100,
+  "trigger_cases": [
+    {
+      "prompt": "We have an underspecified multi-subsystem billing migration touching 14 files and auth schemas; help me align on forks and write PLAN.md",
+      "expected_skill": "aligning-and-planning",
+      "required_terms": ["ambiguous", "multi-file", "PLAN.md", "GLOSSARY.md"]
+    },
+    {
+      "prompt": "Execute the 5 slices in PLAN.md using parallel subagents and git worktrees until the feature branch is ready",
+      "expected_skill": "orchestrating-agentic-workflows",
+      "required_terms": ["PLAN.md", "parallel", "subagents", "worktrees"]
+    },
+    {
+      "prompt": "Production webhook handler crashes intermittently with a 500 race condition and flaky test failure; find root cause",
+      "expected_skill": "diagnosing-systematically",
+      "required_terms": ["bug", "test failure", "crash", "RED"]
+    },
+    {
+      "prompt": "Build a new token bucket rate limiter module across 3 files using Red-Green-Refactor TDD and clean seams",
+      "expected_skill": "implementing-with-tdd",
+      "required_terms": ["building features", "refactoring", "seam", "Red-Green-Refactor", "TDD"]
+    },
+    {
+      "prompt": "My PR diff is coded; run final spec compliance checks, runtime legibility, and an adversarial review before we merge",
+      "expected_skill": "verifying-and-reviewing",
+      "required_terms": ["complete", "PR", "spec", "adversarial reviewer", "legibility"]
+    },
+    {
+      "prompt": "The agent hit repeated friction in our last 3 sessions; audit traces, promote fixes to hooks, and eval our new skill",
+      "expected_skill": "retrospecting-and-authoring-skills",
+      "required_terms": ["friction", "traces", "hooks", "evals", "Kilo Code"]
+    },
+    {
+      "prompt": "In this kgflow-enabled repo, pull Neo4j AST context, verify citations, trace blast radius, and stage a skill boost",
+      "expected_skill": "kgflow-grounded-loop",
+      "required_terms": ["kgflow", "Neo4j", "citations", "blast radius", "skill boosts"]
+    }
+  ]
+}

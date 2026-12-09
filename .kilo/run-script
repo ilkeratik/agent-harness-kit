@@ -1,0 +1,29 @@
+#!/usr/bin/env sh
+# Kilo Code Agent Manager worktree run/verify script (.kilo/run-script, triggered via Cmd+E / Ctrl+E).
+# Derives deterministic per-worktree PORT and COMPOSE_PROJECT_NAME from WORKTREE_PATH so parallel agents never collide.
+set -eu
+
+WT="${WORKTREE_PATH:-$(pwd)}"
+cd "$WT"
+
+sum="$(cksum <<EOF | cut -d ' ' -f 1
+$WT
+EOF
+)"
+export PORT="${PORT:-$((4000 + (sum % 1000)))}"
+wt_slug="$(basename "$WT" | tr -cd '[:alnum:]_-')"
+export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-kilo_${wt_slug}}"
+
+echo "[worktree] path=$WT PORT=$PORT COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME"
+
+if [ -f "scripts/verify-floor.sh" ]; then
+  bash scripts/verify-floor.sh
+fi
+
+if [ -f "package.json" ] && command -v jq >/dev/null 2>&1; then
+  if jq -e '.scripts.dev' package.json >/dev/null 2>&1; then
+    exec npm run dev
+  elif jq -e '.scripts.test' package.json >/dev/null 2>&1; then
+    exec npm test
+  fi
+fi

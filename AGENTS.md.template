@@ -1,0 +1,33 @@
+# AGENTS.md — Repository Map (Keep ≤ ~100 Lines)
+
+> **Rule of Thumb**: This file is a table of contents, not an encyclopedia. Put deep docs in `docs/`, repeatable workflows in `.agents/skills/`, and hard invariants in linters/tests/hooks.
+
+## 1. Repository Map
+- `src/` — Application source code
+- `tests/` — Automated test suites
+- `docs/GLOSSARY.md` — Ubiquitous domain terms & compact ADRs (read before naming/planning)
+- `CONSTRAINTS.md` — Hard invariants & non-negotiable boundaries (if present)
+- `.agents/skills/` — On-demand Agent Skills (auto-discovered by both Antigravity and Kilo Code)
+
+## 2. Discoverable Validation Menu (Prefer These Commands)
+- **Floor check**: `bash scripts/verify-floor.sh`
+- **Single test**: `<e.g., pnpm vitest run path/to/test.ts | pytest path/to/test.py>`
+- **Typecheck**: `<e.g., pnpm typecheck | mypy .>`
+- **Full suite**: `<e.g., pnpm test | pytest>`
+
+## 3. Simplicity Ladder (Default Decision Order)
+1. **YAGNI**: Delete or skip unrequested flexibility.
+2. **Reuse**: Use existing repo modules/helpers before writing new ones.
+3. **Stdlib**: Prefer standard library over new dependencies.
+4. **Existing Dep**: Use already-installed packages before adding new ones.
+5. **Minimal Deep Code**: Hide complexity behind a tiny, pure public seam; avoid shallow 1-caller wrappers.
+6. **New Dependency**: Last resort; justify briefly.
+
+## 4. Workflow Routing (Progressive Disclosure)
+- Ambiguous / `>8` files / high-stakes → load `aligning-and-planning`
+- Executing `PLAN.md` (`>=2` slices) / parallel subagents or worktrees → load `orchestrating-agentic-workflows`
+- Bug / test failure / crash / regression → load `diagnosing-systematically`
+- Feature / refactor / single plan slice → load `implementing-with-tdd`
+- Before declaring non-trivial work done → load `verifying-and-reviewing`
+- Recurring friction / skill or hook edits → load `retrospecting-and-authoring-skills`
+- Repo with `.kgflow/` or `kg_*` tools → load `kgflow-grounded-loop` first

@@ -1,0 +1,28 @@
+#!/usr/bin/env sh
+# Kilo Code Agent Manager worktree setup script (.kilo/setup-script).
+# Runs automatically when a new git worktree session is created (receives WORKTREE_PATH and REPO_PATH).
+set -eu
+
+WT="${WORKTREE_PATH:-$(pwd)}"
+cd "$WT"
+
+# Copy nested .env.local files if present in REPO_PATH (Kilo auto-copies root .env* only)
+if [ -n "${REPO_PATH:-}" ] && [ -d "$REPO_PATH" ]; then
+  for sub_env in apps/*/.env.local packages/*/.env.local; do
+    if [ -f "$REPO_PATH/$sub_env" ] && [ ! -f "$WT/$sub_env" ]; then
+      mkdir -p "$(dirname "$WT/$sub_env")"
+      cp "$REPO_PATH/$sub_env" "$WT/$sub_env"
+    fi
+  done
+fi
+
+# Fast, non-interactive dependency link/install per stack
+if [ -f "pnpm-lock.yaml" ] && command -v pnpm >/dev/null 2>&1; then
+  pnpm install --frozen-lockfile --prefer-offline
+elif [ -f "package-lock.json" ] && command -v npm >/dev/null 2>&1; then
+  npm ci --prefer-offline --no-audit
+elif [ -f "yarn.lock" ] && command -v yarn >/dev/null 2>&1; then
+  yarn install --frozen-lockfile
+elif [ -f "uv.lock" ] && command -v uv >/dev/null 2>&1; then
+  uv sync --frozen
+fi
