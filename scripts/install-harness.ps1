@@ -45,6 +45,7 @@ if ($Global) {
     Copy-Item "$KitRoot\agents\*.md" "$PluginDest\agents\" -Force
     Copy-Item "$KitRoot\scripts\hooks\*.sh" "$PluginDest\scripts\hooks\" -Force
     Copy-Item "$KitRoot\scripts\verify-floor.sh" "$PluginDest\scripts\verify-floor.sh" -Force
+    Copy-Item "$KitRoot\scripts\triage-logs.py" "$PluginDest\scripts\triage-logs.py" -Force
     Copy-Item "$KitRoot\skills\*" "$PluginDest\skills\" -Recurse -Force
 
     $ConfigPath = Join-Path $HOME ".gemini\config\config.json"
@@ -92,10 +93,15 @@ if (-not [string]::IsNullOrWhiteSpace($Repo)) {
     Copy-Item "$KitRoot\.kilo\setup-script" (Join-Path $Repo ".kilo\setup-script") -Force
     Copy-Item "$KitRoot\.kilo\run-script" (Join-Path $Repo ".kilo\run-script") -Force
     Copy-Item "$KitRoot\scripts\verify-floor.sh" (Join-Path $Repo "scripts\verify-floor.sh") -Force
+    Copy-Item "$KitRoot\scripts\triage-logs.py" (Join-Path $Repo "scripts\triage-logs.py") -Force
 
     $AgentsMd = Join-Path $Repo "AGENTS.md"
     if (-not (Test-Path $AgentsMd)) {
         Copy-Item "$KitRoot\AGENTS.md.template" $AgentsMd
+    }
+    $KiloIgnore = Join-Path $Repo ".kilocodeignore"
+    if (-not (Test-Path $KiloIgnore) -and (Test-Path "$KitRoot\.kilocodeignore.template")) {
+        Copy-Item "$KitRoot\.kilocodeignore.template" $KiloIgnore
     }
     Write-Host "  [ok] Repository harness installed -> $Repo"
 }

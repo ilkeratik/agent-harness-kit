@@ -361,6 +361,59 @@ def check_hooks_and_contracts() -> None:
         if ok_in != {"decision": "allow"} or bad_out.get("decision") != "deny":
             fail(f"Freeze lock failed: inside={ok_in}, outside={bad_out}")
 
+    # Context-flood guards: blind whole-file view_file on >500-line file & lockfile, raw cat, unbounded docker logs
+    with tempfile.TemporaryDirectory() as ctx_dir:
+        big_file = pathlib.Path(ctx_dir) / "giant.ts"
+        big_file.write_text("const x = 1;\n" * 620, encoding="utf-8")
+        lock_file = pathlib.Path(ctx_dir) / "package-lock.json"
+        lock_file.write_text('{"lockfileVersion": 3}\n', encoding="utf-8")
+
+        whole_big = run_hook(fence, {"toolCall": {"name": "view_file", "args": {"AbsolutePath": str(big_file)}}, "cwd": ctx_dir})
+        sliced_big = run_hook(
+            fence,
+            {"toolCall": {"name": "view_file", "args": {"AbsolutePath": str(big_file), "StartLine": 10, "EndLine": 90}}, "cwd": ctx_dir},
+        )
+        whole_lock = run_hook(fence, {"toolCall": {"name": "view_file", "args": {"AbsolutePath": str(lock_file)}}, "cwd": ctx_dir})
+        raw_cat = run_hook(
+            fence,
+            {"toolCall": {"name": "run_command", "args": {"CommandLine": f"cat {big_file}", "Cwd": ctx_dir}}, "cwd": ctx_dir},
+        )
+        unbounded_logs = run_hook(
+            fence,
+            {"toolCall": {"name": "run_command", "args": {"CommandLine": "docker compose logs api", "Cwd": ctx_dir}}, "cwd": ctx_dir},
+        )
+        bounded_logs = run_hook(
+            fence,
+            {"toolCall": {"name": "run_command", "args": {"CommandLine": "docker compose logs --tail 100 api", "Cwd": ctx_dir}}, "cwd": ctx_dir},
+        )
+        if (
+            whole_big.get("decision") != "deny"
+            or sliced_big != {"decision": "allow"}
+            or whole_lock.get("decision") != "deny"
+            or raw_cat.get("decision") != "deny"
+            or unbounded_logs.get("decision") != "deny"
+            or bounded_logs != {"decision": "allow"}
+        ):
+            fail(
+                f"Context-budget guard mismatch: whole_big={whole_big}, sliced_big={sliced_big}, "
+                f"whole_lock={whole_lock}, raw_cat={raw_cat}, unbounded_logs={unbounded_logs}, bounded_logs={bounded_logs}"
+            )
+
+        # Smart log triage tool check (deduplication + secret redaction)
+        sample_log = pathlib.Path(ctx_dir) / "app.log"
+        sample_log.write_text(
+            "2026-12-10T10:00:00Z INFO boot ok\n"
+            "2026-12-10T10:00:01Z ERROR db timeout req=101 Authorization: Bearer secretToken1234567890\n"
+            "2026-12-10T10:00:02Z ERROR db timeout req=202 Authorization: Bearer secretToken1234567890\n",
+            encoding="utf-8",
+        )
+        triage_out = subprocess.check_output(
+            [sys.executable, str(KIT_ROOT / "scripts" / "triage-logs.py"), str(sample_log)],
+            text=True,
+        )
+        if "[2x]" not in triage_out or "secretToken1234567890" in triage_out or "<REDACTED>" not in triage_out:
+            fail(f"triage-logs.py failed dedup/redaction check: {triage_out!r}")
+
     with tempfile.TemporaryDirectory() as art_dir:
         payload = {
             "conversationId": "test-conv",

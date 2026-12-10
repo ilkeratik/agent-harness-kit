@@ -1,6 +1,6 @@
 # Agent Harness Kit — Antigravity Plugin + Kilo Code Workflow Suite
 
-A production-ready **Antigravity Plugin** and **Kilo Code 2026 Harness** bundling **7 orthogonal Open Agent Skills**, **3 deterministic lifecycle hooks**, **2 specialized subagents**, **1 ultra-lean routing rule**, **Kilo slash workflows & worktree isolation scripts**, and an **automated CI/eval validator**.
+A production-ready **Antigravity Plugin** and **Kilo Code 2026 Harness** bundling **7 orthogonal Open Agent Skills**, **3 deterministic lifecycle hooks** (including big-file & log context-flood guards), **3 specialized subagents**, **1 ultra-lean routing rule**, **Kilo slash workflows & worktree isolation scripts**, and an **automated CI/eval validator**.
 
 ## Repository & Plugin Layout
 ```text
@@ -9,31 +9,35 @@ hooks.json                                  # Plugin lifecycle hooks (PreToolUse
 assets/
 └── logo.svg                                # 1:1 square plugin icon (light/dark theme legible)
 rules/
-└── AGENTS.md                               # Compact (18-line) always-on skill & subagent routing rule
+└── AGENTS.md                               # Compact (15-line) always-on routing & context-hygiene rule
 agents/                                     # Antigravity plugin custom subagents
 ├── adversarial-reviewer.md                 # Read-only two-axis reviewer subagent
+├── context-investigator.md                 # Read-only log/issue/codebase/reverse-engineering context offloader
 └── slice-implementer.md                    # Fresh-context Red-Green-Refactor slice worker subagent
 skills/                                     # Canonical Open Agent Skills (also linked at .agents/skills/)
 ├── aligning-and-planning/                  # Gate 1–4 alignment, GLOSSARY sync, PlanFence-anchored PLAN.md
 ├── orchestrating-agentic-workflows/        # Multi-slice wave dispatch, fresh subagents, worktrees, 4-stop loop
-├── diagnosing-systematically/              # RED oracle first, epistemic ledger, 3-strike stop
+├── diagnosing-systematically/              # RED oracle, log/issue archaeology, reverse-engineering & 3-strike stop
 ├── implementing-with-tdd/                  # Simplicity ladder, deep modules, Red-Green-Refactor
-├── verifying-and-reviewing/                # Computational floor + fresh adversarial review + runtime/UI legibility
+├── verifying-and-reviewing/                # Computational floor + proportional adversarial review + legibility
 ├── retrospecting-and-authoring-skills/     # Trace audit, Harness Promotion Ladder, skill evals & GC
 └── kgflow-grounded-loop/                   # Token-budgeted AST/doc graph, citation verifier, gated boosts
 .kilo/                                      # Native Kilo Code 2026 workflows, subagents & worktree scripts
-├── agents/                                 # @adversarial-reviewer (edit: deny) & @slice-implementer
+├── agents/                                 # @adversarial-reviewer, @context-investigator & @slice-implementer
 ├── commands/                               # /execute-plan, /verify-branch, /retro-harness (variant: high)
 ├── setup-script                            # Auto-initializes new Agent Manager git worktrees
 └── run-script                              # Per-worktree isolated PORT & COMPOSE_PROJECT_NAME + verify-floor.sh
 scripts/
-├── hooks/                                  # 0755 hook executables (write-scope-fence, loop-detector, stop-verify-gate)
+├── hooks/                                  # 0755 hook executables (context-flood, destructive, loop & stop guards)
 ├── install-harness.sh                      # macOS / Linux / WSL local & per-repo installer
 ├── install-harness.ps1                     # Windows PowerShell local & per-repo installer
+├── triage-logs.py                          # Zero-dep smart log/JSONL deduplicator & secret-redacted crash slicer
 ├── validate-harness.py                     # Zero-dep plugin, hook, worktree & skill-trigger eval suite
 └── verify-floor.sh                         # Universal computational floor sensor
 evals/
+├── rejected-proposals.md                   # Append-only negative-knowledge ledger of cut/rejected bloat
 └── trigger-eval-cases.json                 # Golden skill-trigger separation & line-budget assertions
+.kilocodeignore.template                    # Prevents Kilo Code from indexing/reading lockfiles, bundles & raw logs
 AGENTS.md.template                          # Lean (~40-line) root map template for target repositories
 ```
 

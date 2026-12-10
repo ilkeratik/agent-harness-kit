@@ -1,0 +1,37 @@
+# .kilocodeignore — Prevent Kilo Code from indexing or reading context-flooding artifacts
+# Secrets & credentials
+.env
+.env.*
+!.env.example
+!.env.template
+*.pem
+*.key
+
+# Package manager lockfiles (query with rg/jq when needed; never bulk-load)
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+Cargo.lock
+poetry.lock
+uv.lock
+composer.lock
+
+# Build outputs, minified bundles, sourcemaps, caches
+dist/
+build/
+out/
+.next/
+.nuxt/
+.turbo/
+coverage/
+*.min.js
+*.min.css
+*.map
+
+# Massive raw logs, traces & binary dumps (slice via scripts/triage-logs.py or rg)
+*.log
+logs/
+*.har
+*.pcap
+*.core
+core.*

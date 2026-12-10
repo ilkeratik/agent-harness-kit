@@ -22,17 +22,17 @@ Diagnosis Gates:
 ```
 
 ### Gate 1: RED Oracle & Scope Freeze (Iron Law: No Theory Before Red)
-1. Read the complete error/stack trace and recent `git diff` / `git log -n 5`.
-   - **If `kgflow` MCP is connected**: call `kg_context(symptom)` and `kg_impact(failing_symbol)` to pull recent `Commit` rationale, governing rules, callers/callees, and blast radius in one token-budgeted call.
-2. Build and run **one named command** (test, script, `curl`, or CLI repro) that exits/outputs `RED` on *this exact bug*.
+1. **Bounded Triage (Never Dump Huge Logs/Files)**: Read the stack trace, `git diff`, and targeted history (`git log -S "<sym>" -n 5`, `git log -L :<fn>:<file> -n 3`, or `gh issue list --search "<err>" --limit 10`). For logs `>500` lines, slice with `python3 scripts/triage-logs.py <log>` or `rg -n -C 3 "ERROR|Exception|panic"`—never `cat` whole logs/bundles.
+   - **If `kgflow` MCP is connected**: call `kg_context(symptom)` and `kg_impact(failing_symbol)` in one token-budgeted call.
+2. Build and run **one named command** (test, script, `curl`, or CLI/binary repro) that exits/outputs `RED` on *this exact bug*.
    - **Gate Block**: Do not offer root-cause theories or edit production logic before showing the `RED` command and output. If an environment constraint prevents reproduction, state the exact blocker and ask the user.
 3. **Scope Freeze**: Lock edits strictly to files causally connected to this bug—zero drive-by cleanups.
 
-### Gate 2: Minimize & Trace with Epistemic Tags
-- Shrink the reproduction input until removing any remaining piece makes the bug vanish.
-- In multi-layer systems, log inputs/outputs at component boundaries and trace bad values backward to their **origin** (fix at source, never slap a null-check at the crash site).
-- Compare line-by-line against a working neighbor or reference implementation (`kg_symbol` gives exact source + callers/callees).
-- For multi-file or opaque investigations, maintain an Evidence Ledger ([references/evidence-ledger.md](references/evidence-ledger.md)) distinguishing `[OBSERVED <file:line>]`, `[DERIVED]`, `[INFERRED]`, and `[UNKNOWN — searched <scope>]`. Pair `[OBSERVED]` entries with `[ref: <node_id>]` when `kgflow` is active—`kg_verify` validates observed line bounds and flags stale spans automatically.
+### Gate 2: Minimize, Offload & Trace (Source or Binary/RE)
+- **Context Offloading**: If tracing crosses `>5` files, massive logs, or opaque/binary targets, read [references/context-log-and-reverse-engineering.md](references/context-log-and-reverse-engineering.md) and delegate broad sweeps to a read-only subagent that writes `scratch/dossier.md` and returns only compact citations + `unenforced assumptions`.
+- **Reverse Engineering (Binaries / Minified Bundles / Protocols)**: Triage surface first (`file`/`readelf`/`strings` + `rg`); disassemble/decompile **one target function at a time** via xrefs (`rea` / Ghidra / `r2` / `objdump --disassemble=<sym>`), and verify static pseudocode (`[INFERRED]`) against a runtime trace (`strace`/`gdb`/wire capture → `[OBSERVED]`).
+- Shrink reproduction input to minimal form; trace bad values backward across boundaries to their **producer/origin** (never slap a symptom check at the crash site).
+- Maintain an Evidence Ledger ([references/evidence-ledger.md](references/evidence-ledger.md)) separating `[OBSERVED <file:line | addr>]`, `[DERIVED]`, `[INFERRED]`, and `[UNKNOWN — searched <scope>]` (plus `[ref: <node_id>]` when `kgflow` is active).
 
 ### Gate 3: Ranked Hypotheses & Clean Instrumentation
 - Write 3–5 concise, ranked hypotheses, each with a **falsifiable prediction** ("If H1 is true, logging X at `file:line` will show Y").

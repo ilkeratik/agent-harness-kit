@@ -108,7 +108,7 @@ write_workspace_hooks_json() {
     "enabled": true,
     "PreToolUse": [
       {
-        "matcher": "write_to_file|replace_file_content|multi_replace_file_content|run_command",
+        "matcher": "view_file|write_to_file|replace_file_content|multi_replace_file_content|run_command",
         "hooks": [
           {
             "type": "command",
@@ -199,7 +199,8 @@ install_global() {
   cp -f "$KIT_ROOT/agents/"*.md "$plugin_dest/agents/"
   cp -f "$KIT_ROOT/scripts/hooks/"*.sh "$plugin_dest/scripts/hooks/"
   cp -f "$KIT_ROOT/scripts/verify-floor.sh" "$plugin_dest/scripts/verify-floor.sh"
-  chmod +x "$plugin_dest/scripts/hooks/"*.sh "$plugin_dest/scripts/verify-floor.sh"
+  cp -f "$KIT_ROOT/scripts/triage-logs.py" "$plugin_dest/scripts/triage-logs.py"
+  chmod +x "$plugin_dest/scripts/hooks/"*.sh "$plugin_dest/scripts/verify-floor.sh" "$plugin_dest/scripts/triage-logs.py"
 
   for skill_dir in "$KIT_ROOT/skills/"*; do
     [ -d "$skill_dir" ] || continue
@@ -265,16 +266,22 @@ install_repo() {
   cp -f "$KIT_ROOT/.kilo/run-script" "$target/.kilo/run-script"
   chmod +x "$target/.kilo/setup-script" "$target/.kilo/run-script"
 
-  # Universal floor sensor
+  # Universal floor sensor + smart log triage helper
   cp -f "$KIT_ROOT/scripts/verify-floor.sh" "$target/scripts/verify-floor.sh"
-  chmod +x "$target/scripts/verify-floor.sh"
+  cp -f "$KIT_ROOT/scripts/triage-logs.py" "$target/scripts/triage-logs.py"
+  chmod +x "$target/scripts/verify-floor.sh" "$target/scripts/triage-logs.py"
 
-  # Seed AGENTS.md only if absent
+  # Seed AGENTS.md and .kilocodeignore only if absent
   if [ ! -f "$target/AGENTS.md" ]; then
     cp "$KIT_ROOT/AGENTS.md.template" "$target/AGENTS.md"
     echo "  [ok] Created $target/AGENTS.md from template"
   else
     echo "  [skip] Preserved existing $target/AGENTS.md"
+  fi
+
+  if [ ! -f "$target/.kilocodeignore" ] && [ -f "$KIT_ROOT/.kilocodeignore.template" ]; then
+    cp "$KIT_ROOT/.kilocodeignore.template" "$target/.kilocodeignore"
+    echo "  [ok] Created $target/.kilocodeignore from template"
   fi
 
   if [ "$DO_GIT_HOOK" -eq 1 ]; then
