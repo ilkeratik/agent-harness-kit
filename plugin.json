@@ -1,5 +1,29 @@
 {
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "agent-harness-kit",
-  "author": "ilkeratik",
-  "repository": "https://github.com/ilkeratik/agent-harness-kit"
+  "displayName": "Agent Harness Kit",
+  "version": "1.0.0",
+  "description": "SOTA 2026 harness engineering & agentic workflow plugin: 7 orthogonal skills (aligning, PlanFence orchestration, systematic diagnosis, TDD deep modules, adversarial verification, trace retro, kgflow), deterministic lifecycle hooks, and specialized reviewer/implementer subagents.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Align on design forks and create a vertical-slice PLAN.md for this task",
+    "Execute PLAN.md end-to-end using fresh slice subagents and verification gates",
+    "Run a two-axis adversarial review and floor check on my current branch"
+  ],
+  "author": {
+    "name": "ilkeratik",
+    "url": "https://github.com/ilkeratik"
+  },
+  "homepage": "https://github.com/ilkeratik/agent-harness-kit",
+  "repository": "https://github.com/ilkeratik/agent-harness-kit",
+  "license": "MIT",
+  "keywords": [
+    "harness-engineering",
+    "agentic-workflows",
+    "tdd",
+    "debugging",
+    "code-review",
+    "skills",
+    "hooks"
+  ]
 }

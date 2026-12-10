@@ -1,12 +1,13 @@
 {
   "write-scope-fence": {
+    "enabled": true,
     "PreToolUse": [
       {
         "matcher": "write_to_file|replace_file_content|multi_replace_file_content|run_command",
         "hooks": [
           {
             "type": "command",
-            "command": "./.agents/hooks/write-scope-fence.sh",
+            "command": "bash ./scripts/hooks/write-scope-fence.sh",
             "timeout": 5
           }
         ]
@@ -14,13 +15,14 @@
     ]
   },
   "doom-loop-detector": {
+    "enabled": true,
     "PostToolUse": [
       {
         "matcher": "replace_file_content|multi_replace_file_content|write_to_file",
         "hooks": [
           {
             "type": "command",
-            "command": "./.agents/hooks/loop-detector.sh",
+            "command": "bash ./scripts/hooks/loop-detector.sh",
             "timeout": 5
           }
         ]
@@ -28,10 +30,11 @@
     ]
   },
   "pre-completion-verify-gate": {
+    "enabled": true,
     "Stop": [
       {
         "type": "command",
-        "command": "./.agents/hooks/stop-verify-gate.sh",
+        "command": "bash ./scripts/hooks/stop-verify-gate.sh",
         "timeout": 30
       }
     ]

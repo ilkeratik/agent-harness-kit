@@ -1,11 +1,39 @@
 #!/usr/bin/env bash
-# Idempotent installer for agent-harness-kit (Antigravity + Kilo Code).
-# Modes:
+# Cross-platform installer for agent-harness-kit (Linux, macOS, WSL/Git-Bash).
+# Installs as a native Antigravity Plugin (~/.gemini/config/plugins/agent-harness-kit)
+# AND installs Kilo Code global skills/commands/subagents — or bootstraps any target repository.
+#
+# Usage:
 #   bash scripts/install-harness.sh --global
 #   bash scripts/install-harness.sh --repo /path/to/repo [--git-hook]
+#   curl -fsSL https://raw.githubusercontent.com/ilkeratik/agent-harness-kit/main/scripts/install-harness.sh | bash -s -- --global
 set -euo pipefail
 
-KIT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Support curl-pipe bootstrap when run outside a cloned checkout
+CLEANUP_TMP=""
+trap 'if [ -n "$CLEANUP_TMP" ] && [ -d "$CLEANUP_TMP" ]; then rm -rf "$CLEANUP_TMP"; fi' EXIT
+
+resolve_kit_root() {
+  local script_path="${BASH_SOURCE[0]:-}"
+  if [ -n "$script_path" ] && [ -f "$script_path" ]; then
+    local candidate
+    candidate="$(cd "$(dirname "$script_path")/.." && pwd)"
+    if [ -f "$candidate/plugin.json" ] && [ -d "$candidate/skills" ]; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  fi
+
+  CLEANUP_TMP="$(mktemp -d)"
+  local repo_url="${HARNESS_REPO_URL:-https://github.com/ilkeratik/agent-harness-kit.git}"
+  echo "==> Cloning $repo_url into temporary staging directory..." >&2
+  if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+    gh repo clone ilkeratik/agent-harness-kit "$CLEANUP_TMP/kit" -- --depth 1 >&2
+  else
+    git clone --depth 1 "$repo_url" "$CLEANUP_TMP/kit" >&2
+  fi
+  printf '%s\n' "$CLEANUP_TMP/kit"
+}
 
 usage() {
   cat <<'EOF'
@@ -14,17 +42,21 @@ Usage:
   bash scripts/install-harness.sh --repo <target_repo_dir> [--git-hook]
 
 Options:
-  --global             Install skills, hooks, and Kilo Code commands/subagents globally:
-                         - Antigravity global hooks:   ~/.gemini/config/hooks.json + hooks/
-                         - Antigravity global skills:  ~/.gemini/skills/
-                         - Open Agent / Kilo skills:   ~/.agents/skills/
-                         - Kilo Code global commands:  ~/.config/kilo/commands/
-                         - Kilo Code global subagents: ~/.config/kilo/agents/
-  --repo <dir>         Bootstrap a project repository with:
-                         - .agents/ (skills + Antigravity lifecycle hooks)
-                         - .kilo/   (Kilo Code commands, subagents, worktree setup/run scripts)
+  --global             Install on your local machine for BOTH Antigravity & Kilo Code:
+                         1) Antigravity Plugin:
+                            - Runs `agy plugin install <kit>` if `agy` CLI is installed, AND
+                            - Stages native plugin to ~/.gemini/config/plugins/agent-harness-kit/
+                              (loads plugin.json, hooks.json, rules/AGENTS.md, 7 skills/, 2 agents/)
+                            - Removes any stale duplicate ~/.gemini/config/hooks.json so hooks don't double-fire
+                         2) Kilo Code Global:
+                            - Skills    -> ~/.agents/skills/ (Open Agent Skills default)
+                            - Commands  -> ~/.config/kilo/commands/
+                            - Subagents -> ~/.config/kilo/agents/
+  --repo <dir>         Bootstrap a project repository for Antigravity + Kilo Code + CI:
+                         - .agents/skills/, .agents/agents/, .agents/hooks.json + .agents/hooks/
+                         - .kilo/agents/, .kilo/commands/, .kilo/setup-script, .kilo/run-script
                          - scripts/verify-floor.sh
-                         - AGENTS.md (from AGENTS.md.template if AGENTS.md does not exist)
+                         - AGENTS.md (from AGENTS.md.template if absent)
   --git-hook           With --repo, link .git/hooks/pre-commit -> ../../scripts/verify-floor.sh
   -h, --help           Show this help message
 EOF
@@ -66,37 +98,137 @@ if [ "$DO_GLOBAL" -eq 0 ] && [ -z "$REPO_DIR" ]; then
   exit 1
 fi
 
+KIT_ROOT="$(resolve_kit_root)"
+
+write_workspace_hooks_json() {
+  local dest="$1"
+  cat > "$dest" <<'JSON'
+{
+  "write-scope-fence": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "write_to_file|replace_file_content|multi_replace_file_content|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ./hooks/write-scope-fence.sh",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "doom-loop-detector": {
+    "enabled": true,
+    "PostToolUse": [
+      {
+        "matcher": "replace_file_content|multi_replace_file_content|write_to_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ./hooks/loop-detector.sh",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "pre-completion-verify-gate": {
+    "enabled": true,
+    "Stop": [
+      {
+        "type": "command",
+        "command": "bash ./hooks/stop-verify-gate.sh",
+        "timeout": 30
+      }
+    ]
+  }
+}
+JSON
+}
+
+enable_plugin_in_config_json() {
+  local cfg="$HOME/.gemini/config/config.json"
+  mkdir -p "$(dirname "$cfg")"
+  if [ ! -f "$cfg" ]; then
+    cat > "$cfg" <<'JSON'
+{
+  "plugins": {
+    "agent-harness-kit": {
+      "enabled": true
+    }
+  }
+}
+JSON
+  elif command -v jq >/dev/null 2>&1; then
+    local tmp
+    tmp="$(mktemp)"
+    jq '.plugins = (.plugins // {}) | .plugins["agent-harness-kit"] = ((.plugins["agent-harness-kit"] // {}) + {"enabled": true})' "$cfg" > "$tmp" && mv "$tmp" "$cfg"
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 - "$cfg" <<'PY'
+import json, pathlib, sys
+p = pathlib.Path(sys.argv[1])
+data = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+data.setdefault("plugins", {}).setdefault("agent-harness-kit", {})["enabled"] = True
+p.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+PY
+  fi
+}
+
 install_global() {
-  echo "==> Installing global harness (Antigravity + Kilo Code)..."
+  echo "==> Installing global Antigravity Plugin + Kilo Code Harness..."
 
-  # 1. Antigravity global lifecycle hooks (~/.gemini/config/)
-  mkdir -p "$HOME/.gemini/config/hooks"
-  cp -f "$KIT_ROOT/.agents/hooks.json" "$HOME/.gemini/config/hooks.json"
-  cp -f "$KIT_ROOT/.agents/hooks/"*.sh "$HOME/.gemini/config/hooks/"
-  chmod +x "$HOME/.gemini/config/hooks/"*.sh
-  echo "  [ok] Antigravity global hooks -> $HOME/.gemini/config/hooks.json"
+  # 1. Native Antigravity Plugin (~/.gemini/config/plugins/agent-harness-kit/)
+  # Works identically across Antigravity App, Antigravity IDE, and Antigravity CLI (`agy`).
+  if command -v agy >/dev/null 2>&1; then
+    echo "  [agy] Detected Antigravity CLI; validating & installing plugin..."
+    agy plugin validate "$KIT_ROOT" || true
+    agy plugin install "$KIT_ROOT" || true
+  fi
 
-  # 2. Antigravity global skills (~/.gemini/skills/)
-  mkdir -p "$HOME/.gemini/skills"
-  for skill_dir in "$KIT_ROOT/.agents/skills/"*; do
+  local plugin_dest="$HOME/.gemini/config/plugins/agent-harness-kit"
+  rm -rf "$plugin_dest"
+  mkdir -p "$plugin_dest/scripts/hooks" "$plugin_dest/skills" "$plugin_dest/agents" "$plugin_dest/rules" "$plugin_dest/assets"
+
+  cp -f "$KIT_ROOT/plugin.json" "$plugin_dest/plugin.json"
+  cp -f "$KIT_ROOT/hooks.json" "$plugin_dest/hooks.json"
+  cp -f "$KIT_ROOT/README.md" "$plugin_dest/README.md"
+  cp -f "$KIT_ROOT/assets/logo.svg" "$plugin_dest/assets/logo.svg"
+  cp -f "$KIT_ROOT/rules/AGENTS.md" "$plugin_dest/rules/AGENTS.md"
+  cp -f "$KIT_ROOT/agents/"*.md "$plugin_dest/agents/"
+  cp -f "$KIT_ROOT/scripts/hooks/"*.sh "$plugin_dest/scripts/hooks/"
+  cp -f "$KIT_ROOT/scripts/verify-floor.sh" "$plugin_dest/scripts/verify-floor.sh"
+  chmod +x "$plugin_dest/scripts/hooks/"*.sh "$plugin_dest/scripts/verify-floor.sh"
+
+  for skill_dir in "$KIT_ROOT/skills/"*; do
     [ -d "$skill_dir" ] || continue
-    name="$(basename "$skill_dir")"
-    rm -rf "$HOME/.gemini/skills/$name"
-    cp -R "$skill_dir" "$HOME/.gemini/skills/$name"
+    cp -R "$skill_dir" "$plugin_dest/skills/$(basename "$skill_dir")"
   done
-  echo "  [ok] Antigravity global skills -> $HOME/.gemini/skills/"
 
-  # 3. Open Agent Skills global path (~/.agents/skills/ — loaded by default in Kilo Code)
+  enable_plugin_in_config_json
+
+  # Clean up any legacy root ~/.gemini/config/hooks.json created prior to plugin migration
+  # so hooks run once via the plugin rather than firing twice.
+  if [ -f "$HOME/.gemini/config/hooks.json" ] && grep -q "write-scope-fence" "$HOME/.gemini/config/hooks.json" 2>/dev/null; then
+    rm -f "$HOME/.gemini/config/hooks.json"
+    rm -rf "$HOME/.gemini/config/hooks"
+    echo "  [clean] Removed duplicate legacy ~/.gemini/config/hooks.json (now managed by plugin)"
+  fi
+
+  echo "  [ok] Antigravity Plugin installed & enabled -> $plugin_dest"
+
+  # 2. Open Agent Skills global path (~/.agents/skills/ — auto-loaded by Kilo Code, Codex, etc.)
   mkdir -p "$HOME/.agents/skills"
-  for skill_dir in "$KIT_ROOT/.agents/skills/"*; do
+  for skill_dir in "$KIT_ROOT/skills/"*; do
     [ -d "$skill_dir" ] || continue
     name="$(basename "$skill_dir")"
     rm -rf "$HOME/.agents/skills/$name"
     cp -R "$skill_dir" "$HOME/.agents/skills/$name"
   done
-  echo "  [ok] Open Agent / Kilo global skills -> $HOME/.agents/skills/"
+  echo "  [ok] Open Agent / Kilo Code global skills -> $HOME/.agents/skills/"
 
-  # 4. Kilo Code global commands & custom subagents (~/.config/kilo/)
+  # 3. Kilo Code global workflows & custom subagents (~/.config/kilo/)
   mkdir -p "$HOME/.config/kilo/commands" "$HOME/.config/kilo/agents"
   cp -f "$KIT_ROOT/.kilo/commands/"*.md "$HOME/.config/kilo/commands/"
   cp -f "$KIT_ROOT/.kilo/agents/"*.md "$HOME/.config/kilo/agents/"
@@ -109,23 +241,24 @@ install_repo() {
   target="$(cd "$REPO_DIR" && pwd)"
   echo "==> Bootstrapping repository harness in $target..."
 
-  mkdir -p "$target/.agents/hooks" "$target/.agents/skills" \
+  mkdir -p "$target/.agents/hooks" "$target/.agents/skills" "$target/.agents/agents" \
            "$target/.kilo/agents" "$target/.kilo/commands" \
            "$target/scripts"
 
-  # .agents/ hooks + skills
-  cp -f "$KIT_ROOT/.agents/hooks.json" "$target/.agents/hooks.json"
-  cp -f "$KIT_ROOT/.agents/hooks/"*.sh "$target/.agents/hooks/"
+  # Workspace .agents/ hooks, subagents, and skills
+  write_workspace_hooks_json "$target/.agents/hooks.json"
+  cp -f "$KIT_ROOT/scripts/hooks/"*.sh "$target/.agents/hooks/"
   chmod +x "$target/.agents/hooks/"*.sh
+  cp -f "$KIT_ROOT/agents/"*.md "$target/.agents/agents/"
 
-  for skill_dir in "$KIT_ROOT/.agents/skills/"*; do
+  for skill_dir in "$KIT_ROOT/skills/"*; do
     [ -d "$skill_dir" ] || continue
     name="$(basename "$skill_dir")"
     rm -rf "$target/.agents/skills/$name"
     cp -R "$skill_dir" "$target/.agents/skills/$name"
   done
 
-  # .kilo/ agents, commands, worktree scripts
+  # Kilo Code .kilo/ agents, commands, worktree scripts
   cp -f "$KIT_ROOT/.kilo/agents/"*.md "$target/.kilo/agents/"
   cp -f "$KIT_ROOT/.kilo/commands/"*.md "$target/.kilo/commands/"
   cp -f "$KIT_ROOT/.kilo/setup-script" "$target/.kilo/setup-script"
@@ -136,7 +269,7 @@ install_repo() {
   cp -f "$KIT_ROOT/scripts/verify-floor.sh" "$target/scripts/verify-floor.sh"
   chmod +x "$target/scripts/verify-floor.sh"
 
-  # Seed AGENTS.md only if absent (never clobber existing project map)
+  # Seed AGENTS.md only if absent
   if [ ! -f "$target/AGENTS.md" ]; then
     cp "$KIT_ROOT/AGENTS.md.template" "$target/AGENTS.md"
     echo "  [ok] Created $target/AGENTS.md from template"

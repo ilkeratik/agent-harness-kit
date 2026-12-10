@@ -2,11 +2,12 @@
 """Zero-dependency validator & regression test suite for agent-harness-kit.
 
 Checks:
-1. Open Agent Skills + Kilo Code SKILL.md frontmatter compliance, line-count budget, and reference links.
-2. Kilo Code .kilo/commands/*.md and .kilo/agents/*.md schema and reserved-name checks.
-3. Antigravity .agents/hooks.json schema and live contract regression tests for PreToolUse, PostToolUse, and Stop hooks.
-4. Kilo worktree script syntax and deterministic port isolation.
-5. Golden trigger-separation evals across all 7 skill descriptions (evals/trigger-eval-cases.json).
+1. Official Antigravity Plugin manifest (plugin.json schema, logo, rules/AGENTS.md, agents/*.md tool allowlists).
+2. Open Agent Skills + Kilo Code SKILL.md frontmatter compliance, line-count budget, and reference links.
+3. Kilo Code .kilo/commands/*.md and .kilo/agents/*.md schema and reserved-name checks.
+4. Antigravity root hooks.json schema and live contract regression tests for PreToolUse, PostToolUse, and Stop hooks.
+5. Kilo worktree script syntax and deterministic port isolation.
+6. Golden trigger-separation evals across all 7 skill descriptions (evals/trigger-eval-cases.json).
 """
 from __future__ import annotations
 
@@ -29,6 +30,42 @@ ALLOWED_HOOK_EVENTS = {
     "PostInvocation",
     "Stop",
 }
+ALLOWED_PLUGIN_KEYS = {
+    "$schema",
+    "name",
+    "displayName",
+    "description",
+    "version",
+    "disabled",
+    "logo",
+    "suggestedPrompts",
+    "skills",
+    "author",
+    "homepage",
+    "repository",
+    "license",
+    "keywords",
+    "extensions",
+}
+KNOWN_AGY_AGENT_TOOLS = {
+    "view_file",
+    "list_dir",
+    "grep_search",
+    "find_by_name",
+    "search_web",
+    "read_url_content",
+    "write_to_file",
+    "replace_file_content",
+    "multi_replace_file_content",
+    "run_command",
+    "manage_task",
+    "send_message",
+    "invoke_subagent",
+    "manage_subagents",
+    "ask_question",
+    "schedule",
+}
+FORBIDDEN_BRAND_PREFIXES = ("antigravity", "gemini", "claude", "cursor")
 
 
 def fail(msg: str) -> None:
@@ -36,19 +73,94 @@ def fail(msg: str) -> None:
     sys.exit(1)
 
 
-def parse_top_frontmatter(text: str, path: pathlib.Path) -> dict[str, str]:
+def parse_frontmatter_and_lists(text: str, path: pathlib.Path) -> tuple[dict[str, str], dict[str, list[str]]]:
     match = re.match(r"^---\n(.*?)\n---\n", text, re.S)
     if not match:
         fail(f"{path}: missing YAML frontmatter block")
-    fm: dict[str, str] = {}
+    scalars: dict[str, str] = {}
+    lists: dict[str, list[str]] = {}
+    current_list_key: str | None = None
     for line in match.group(1).splitlines():
-        if not line.strip() or line.startswith((" ", "\t")):
+        if not line.strip():
+            continue
+        if line.startswith(("  - ", "\t- ")):
+            if current_list_key is not None:
+                lists.setdefault(current_list_key, []).append(line.split("-", 1)[1].strip())
+            continue
+        if line.startswith((" ", "\t")):
             continue
         if ":" not in line:
             fail(f"{path}: malformed frontmatter line: {line!r}")
         k, v = line.split(":", 1)
-        fm[k.strip()] = v.strip()
-    return fm
+        key = k.strip()
+        val = v.strip()
+        if val == "":
+            current_list_key = key
+            lists.setdefault(key, [])
+        else:
+            current_list_key = None
+            scalars[key] = val
+    return scalars, lists
+
+
+def check_plugin_manifest_and_components() -> None:
+    manifest_path = KIT_ROOT / "plugin.json"
+    if not manifest_path.is_file():
+        fail("Missing root plugin.json")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+    unknown = set(manifest.keys()) - ALLOWED_PLUGIN_KEYS
+    if unknown:
+        fail(f"plugin.json contains unsupported schema keys: {unknown}")
+
+    name = manifest.get("name", "")
+    if not re.match(r"^[a-z0-9]+(-[a-z0-9]+)*$", name):
+        fail(f"plugin.json invalid kebab-case name: {name!r}")
+    for prefix in FORBIDDEN_BRAND_PREFIXES:
+        if name.startswith(prefix) or manifest.get("displayName", "").lower().startswith(prefix):
+            fail(f"plugin.json name/displayName cannot lead with reserved brand {prefix!r}")
+
+    for req in ("displayName", "description", "version", "logo", "author", "license"):
+        if not manifest.get(req):
+            fail(f"plugin.json missing required field {req!r}")
+
+    logo_path = KIT_ROOT / manifest["logo"]
+    if not logo_path.is_file():
+        fail(f"plugin.json logo file missing: {logo_path}")
+
+    prompts = manifest.get("suggestedPrompts", [])
+    if not (1 <= len(prompts) <= 3):
+        fail(f"plugin.json suggestedPrompts must have 1..3 entries, got {len(prompts)}")
+
+    rules_md = KIT_ROOT / "rules" / "AGENTS.md"
+    if not rules_md.is_file():
+        fail("Missing plugin always-on rule rules/AGENTS.md")
+    if len(rules_md.read_text(encoding="utf-8").splitlines()) > 40:
+        fail("rules/AGENTS.md exceeds 40-line anti-bloat budget")
+
+    # Validate .agents/skills symlink points cleanly to canonical skills/
+    compat_skills = KIT_ROOT / ".agents" / "skills"
+    if not compat_skills.exists() or compat_skills.resolve() != (KIT_ROOT / "skills").resolve():
+        fail(".agents/skills must resolve to root skills/ for dual plugin + workspace discovery")
+
+    # Validate Antigravity plugin custom subagents (agents/*.md)
+    agy_agents = sorted((KIT_ROOT / "agents").glob("*.md"))
+    if len(agy_agents) < 2:
+        fail("Expected >= 2 Antigravity custom subagents in agents/*.md")
+    for ag in agy_agents:
+        scalars, lists = parse_frontmatter_and_lists(ag.read_text(encoding="utf-8"), ag)
+        if scalars.get("name") != ag.stem:
+            fail(f"{ag}: frontmatter name {scalars.get('name')!r} != filename stem {ag.stem!r}")
+        if not scalars.get("description"):
+            fail(f"{ag}: missing description")
+        bad_tools = set(lists.get("tools", [])) - KNOWN_AGY_AGENT_TOOLS
+        if bad_tools:
+            fail(f"{ag}: unmapped Antigravity tool names (causes subagent hang): {bad_tools}")
+        for skill_ref in lists.get("skills", []):
+            if not (KIT_ROOT / skill_ref / "SKILL.md").is_file():
+                fail(f"{ag}: broken skill reference {skill_ref!r}")
+
+    print(f"[ok] Validated Antigravity plugin.json schema, logo, rules/AGENTS.md, and {len(agy_agents)} plugin subagents")
 
 
 def run_hook(script: pathlib.Path, payload: dict, env_extra: dict[str, str] | None = None) -> dict:
@@ -56,10 +168,11 @@ def run_hook(script: pathlib.Path, payload: dict, env_extra: dict[str, str] | No
     if env_extra:
         env.update(env_extra)
     proc = subprocess.run(
-        [str(script)],
+        ["bash", str(script)],
         input=json.dumps(payload),
         text=True,
         capture_output=True,
+        cwd=str(KIT_ROOT),
         env=env,
         check=False,
     )
@@ -77,7 +190,7 @@ def tokenize(text: str) -> set[str]:
 
 
 def check_skills(eval_cfg: dict) -> dict[str, str]:
-    skills_dir = KIT_ROOT / ".agents" / "skills"
+    skills_dir = KIT_ROOT / "skills"
     found = sorted(p for p in skills_dir.iterdir() if p.is_dir())
     names = [p.name for p in found]
     expected = sorted(eval_cfg["expected_skills"])
@@ -96,7 +209,7 @@ def check_skills(eval_cfg: dict) -> dict[str, str]:
         if len(lines) > max_lines:
             fail(f"{skill_md} is {len(lines)} lines (budget <= {max_lines} to prevent prompt bloat)")
 
-        fm = parse_top_frontmatter(txt, skill_md)
+        fm, _ = parse_frontmatter_and_lists(txt, skill_md)
         extra = set(fm.keys()) - ALLOWED_SKILL_KEYS
         if extra:
             fail(f"{skill_md} uses non-portable frontmatter keys: {extra}")
@@ -113,7 +226,7 @@ def check_skills(eval_cfg: dict) -> dict[str, str]:
             if not (d / rel_link).exists():
                 fail(f"{skill_md} broken bundled resource link: {rel_link}")
 
-    print(f"[ok] Validated {len(found)} skills (Open Agent Skills + Kilo Code spec, <= {max_lines} lines)")
+    print(f"[ok] Validated {len(found)} skills (Open Agent Skills + Antigravity + Kilo Code spec, <= {max_lines} lines)")
     return descriptions
 
 
@@ -127,12 +240,12 @@ def check_kilo_files() -> None:
     for cmd in commands:
         if cmd.stem == "goal":
             fail(f"{cmd}: 'goal' is a reserved command name in Kilo Code")
-        fm = parse_top_frontmatter(cmd.read_text(encoding="utf-8"), cmd)
+        fm, _ = parse_frontmatter_and_lists(cmd.read_text(encoding="utf-8"), cmd)
         if not fm.get("description"):
             fail(f"{cmd}: missing description")
 
     for ag in agents:
-        fm = parse_top_frontmatter(ag.read_text(encoding="utf-8"), ag)
+        fm, _ = parse_frontmatter_and_lists(ag.read_text(encoding="utf-8"), ag)
         if not fm.get("description") or fm.get("mode") not in {"subagent", "primary", "all"}:
             fail(f"{ag}: must define description and valid mode")
 
@@ -159,18 +272,32 @@ def check_kilo_files() -> None:
 
 
 def check_hooks_and_contracts() -> None:
-    hooks_json = KIT_ROOT / ".agents" / "hooks.json"
+    hooks_json = KIT_ROOT / "hooks.json"
     cfg = json.loads(hooks_json.read_text(encoding="utf-8"))
     for hook_name, spec in cfg.items():
-        for key in spec:
-            if key != "enabled" and key not in ALLOWED_HOOK_EVENTS:
+        for key, val in spec.items():
+            if key == "enabled":
+                continue
+            if key not in ALLOWED_HOOK_EVENTS:
                 fail(f"hooks.json[{hook_name}]: unknown event {key!r}")
+            handlers = []
+            if key in {"PreToolUse", "PostToolUse"}:
+                for grp in val:
+                    handlers.extend(grp.get("hooks", []))
+            else:
+                handlers.extend(val)
+            for h in handlers:
+                cmd = h.get("command", "")
+                if "${PLUGIN_ROOT}" in cmd:
+                    fail(f"hooks.json[{hook_name}] must use relative ./scripts/... paths, not ${{PLUGIN_ROOT}}")
+                rel_match = re.search(r"\./scripts/hooks/[A-Za-z0-9_.-]+", cmd)
+                if not rel_match or not (KIT_ROOT / rel_match.group(0)[2:]).is_file():
+                    fail(f"hooks.json[{hook_name}] references missing hook executable in {cmd!r}")
 
-    fence = KIT_ROOT / ".agents" / "hooks" / "write-scope-fence.sh"
-    loop_det = KIT_ROOT / ".agents" / "hooks" / "loop-detector.sh"
-    stop_gate = KIT_ROOT / ".agents" / "hooks" / "stop-verify-gate.sh"
+    fence = KIT_ROOT / "scripts" / "hooks" / "write-scope-fence.sh"
+    loop_det = KIT_ROOT / "scripts" / "hooks" / "loop-detector.sh"
+    stop_gate = KIT_ROOT / "scripts" / "hooks" / "stop-verify-gate.sh"
 
-    # 1. PreToolUse: normal file allowed, .env denied, kgflow skill edit denied, worktree git stash denied
     res = run_hook(fence, {"toolCall": {"name": "write_to_file", "args": {"TargetFile": "/tmp/a.ts"}}, "cwd": "/tmp"})
     if res != {"decision": "allow"}:
         fail(f"Expected allow for normal file, got {res}")
@@ -206,7 +333,6 @@ def check_hooks_and_contracts() -> None:
         if res.get("decision") != "deny":
             fail(f"Expected deny for git stash inside worktree, got {res}")
 
-    # 2. PostToolUse: loop detector fires on threshold with valid protojson {overwriteResult}
     with tempfile.TemporaryDirectory() as art_dir:
         payload = {
             "conversationId": "test-conv",
@@ -218,7 +344,6 @@ def check_hooks_and_contracts() -> None:
         if r1 != {} or "overwriteResult" not in r2 or set(r2.keys()) != {"overwriteResult"}:
             fail(f"Loop detector contract mismatch: r1={r1}, r2={r2}")
 
-    # 3. Stop hook: blocks dirty repo with [DEBUG-xxxx] tag, passes when continuationActive=true
     if shutil.which("git"):
         with tempfile.TemporaryDirectory() as git_dir:
             subprocess.run(["git", "init", "-q"], cwd=git_dir, check=True)
@@ -244,7 +369,7 @@ def check_hooks_and_contracts() -> None:
             if bypass != {"decision": "allow"}:
                 fail(f"Stop gate must allow when continuationActive=true to prevent infinite loop: {bypass}")
 
-    print("[ok] Validated Antigravity hooks.json and PreToolUse / PostToolUse / Stop protojson contracts")
+    print("[ok] Validated plugin hooks.json and PreToolUse / PostToolUse / Stop protojson contracts")
 
 
 def check_trigger_evals(descriptions: dict[str, str], eval_cfg: dict) -> None:
@@ -261,10 +386,7 @@ def check_trigger_evals(descriptions: dict[str, str], eval_cfg: dict) -> None:
                 fail(f"Skill {expected!r} description missing anchor term {term!r}")
 
         p_tokens = tokenize(case["prompt"])
-        scores = {
-            name: len(p_tokens & toks)
-            for name, toks in skill_tokens.items()
-        }
+        scores = {name: len(p_tokens & toks) for name, toks in skill_tokens.items()}
         ranked = sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))
         top_skill, top_score = ranked[0]
         second_score = ranked[1][1]
@@ -280,6 +402,7 @@ def check_trigger_evals(descriptions: dict[str, str], eval_cfg: dict) -> None:
 def main() -> None:
     eval_path = KIT_ROOT / "evals" / "trigger-eval-cases.json"
     eval_cfg = json.loads(eval_path.read_text(encoding="utf-8"))
+    check_plugin_manifest_and_components()
     descriptions = check_skills(eval_cfg)
     check_kilo_files()
     check_hooks_and_contracts()
