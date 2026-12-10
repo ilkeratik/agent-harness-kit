@@ -29,18 +29,13 @@ Run the repo's fastest deterministic sensors before spending reasoning tokens:
 1. Re-read the **original user request** and `PLAN.md` acceptance criteria line-by-line. Verify every requirement and edge case is backed by an executed check—not by visually re-reading your own code.
 2. **Test-Quality Check (Anti-Tautology)**: For critical behavioral logic, confirm tests cross the public seam and would actually go `RED` if the core behavior were broken (mentally or via a quick revert/mutation check).
 
-### Gate 3: Fresh-Context Adversarial Review (Bounded Loop)
-Spawn an isolated, read-only reviewer subagent (or start a fresh review turn in single-agent mode) using a **high-reasoning model tier** (Reasoning Sandwich). Pass **only**:
-- The original task specification / acceptance criteria
-- `git diff` (and changed test files)
-- The Gate 1 command output
-*(Do NOT pass your own implementation rationale—keep the reviewer unbiased.)*
+### Gate 3: Proportional Adversarial Review (Bounded Loop)
+Scale review cost to blast radius (`gstack-evals` finding: multi-agent review adds +22.6 pts on complex bugs, while single-pass avoids 8x token overhead on small diffs):
+- **Small / Low-Risk Diffs (`<=3` files, single module)**: Run one strict single-pass audit against [references/review-checklist.md](references/review-checklist.md).
+- **Multi-Slice, `>=4` Files, or High-Risk (auth, billing, schemas, concurrency)**: Spawn the isolated, read-only `adversarial-reviewer` subagent using a **high-reasoning model tier**, passing **only** the original spec / `PLAN.md` criteria, `git diff`, and Gate 1 test output *(omit author rationale to prevent confirmation bias)*.
 
-Ask the reviewer to audit [references/review-checklist.md](references/review-checklist.md) across two axes:
-- **Axis 1 (Behaviour & Correctness)**: Missing edge cases, silent failures, weak/tautological tests, spec drift.
-- **Axis 2 (Architecture & Maintainability)**: Blast radius, shallow wrappers, trust-boundary validation, dead code, convention drift.
-
-**Loop Cap**: Fix valid findings and re-run Gate 1. Cap at **2–3 review/fix rounds**; if blocking issues remain, escalate to the user with the concrete tradeoff rather than thrashing.
+Audit two axes: **Axis 1 (Behaviour & Correctness)** and **Axis 2 (Architecture & Maintainability)**.
+**Loop Cap**: Fix `BLOCKER` findings and re-run Gate 1. Cap at **2–3 rounds**; escalate remaining tradeoffs to the user.
 
 ### Gate 4: Runtime & Visual Legibility (When Applicable)
 Unit tests alone miss broken layouts, startup crashes, and runtime log noise. Escalate only as high as needed:

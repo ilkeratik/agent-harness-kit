@@ -333,6 +333,34 @@ def check_hooks_and_contracts() -> None:
         if res.get("decision") != "deny":
             fail(f"Expected deny for git stash inside worktree, got {res}")
 
+    # Destructive-command guards (rm -rf ~, force-push main -> deny; git reset --hard -> ask)
+    res = run_hook(fence, {"toolCall": {"name": "run_command", "args": {"CommandLine": "rm -rf ~/*"}}, "cwd": "/tmp"})
+    if res.get("decision") != "deny":
+        fail(f"Expected deny for rm -rf ~/*, got {res}")
+
+    res = run_hook(fence, {"toolCall": {"name": "run_command", "args": {"CommandLine": "git push --force origin main"}}, "cwd": "/tmp"})
+    if res.get("decision") != "deny":
+        fail(f"Expected deny for force-push main, got {res}")
+
+    res = run_hook(fence, {"toolCall": {"name": "run_command", "args": {"CommandLine": "git reset --hard HEAD~1"}}, "cwd": "/tmp"})
+    if res.get("decision") != "ask":
+        fail(f"Expected ask confirmation for git reset --hard, got {res}")
+
+    # Directory .agents/.freeze surgical edit boundary
+    with tempfile.TemporaryDirectory() as frz_repo:
+        (pathlib.Path(frz_repo) / ".agents").mkdir()
+        (pathlib.Path(frz_repo) / ".agents" / ".freeze").write_text("src/auth/\n", encoding="utf-8")
+        ok_in = run_hook(
+            fence,
+            {"toolCall": {"name": "write_to_file", "args": {"TargetFile": f"{frz_repo}/src/auth/login.ts"}}, "cwd": frz_repo},
+        )
+        bad_out = run_hook(
+            fence,
+            {"toolCall": {"name": "write_to_file", "args": {"TargetFile": f"{frz_repo}/src/billing/charge.ts"}}, "cwd": frz_repo},
+        )
+        if ok_in != {"decision": "allow"} or bad_out.get("decision") != "deny":
+            fail(f"Freeze lock failed: inside={ok_in}, outside={bad_out}")
+
     with tempfile.TemporaryDirectory() as art_dir:
         payload = {
             "conversationId": "test-conv",
