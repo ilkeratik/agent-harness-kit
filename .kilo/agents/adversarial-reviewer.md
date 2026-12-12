@@ -21,7 +21,7 @@ You must evaluate changes ONLY against:
 3. Executed verification output
 
 Audit across two strict axes:
-- **Axis 1 — Behaviour & Correctness**: Missing requirements or edge cases, silent error swallowing, race/timeout hazards, tautological tests that mock away reality instead of crossing the public seam, or missed callers in the blast radius.
+- **Axis 1 — Behaviour & Correctness**: Missing requirements or edge cases, silent error swallowing, race/timeout hazards, tautological tests that mock away reality instead of crossing the public seam, or missed callers in the blast radius (use `kg_impact` + `kg_verify` if `kgflow` MCP tools are available).
 - **Axis 2 — Architecture & Maintainability**: Shallow 1-caller wrappers, `utils/` dumping grounds, missing trust-boundary input parsing, secret/PII leakage, leftover `[DEBUG-*]` tags, unjustified lint/type suppressions, or vocabulary drift from `docs/GLOSSARY.md`.
 
 Output format (concise, zero filler):

@@ -26,3 +26,14 @@ elif [ -f "yarn.lock" ] && command -v yarn >/dev/null 2>&1; then
 elif [ -f "uv.lock" ] && command -v uv >/dev/null 2>&1; then
   uv sync --frozen
 fi
+
+# Share kgflow SQLite embedding cache across git worktrees and warm isolated Neo4j partition
+if [ -n "${REPO_PATH:-}" ] && [ -d "$REPO_PATH/.kgflow" ]; then
+  mkdir -p "$WT/.kgflow" "$REPO_PATH/.kgflow/cache"
+  if [ ! -e "$WT/.kgflow/cache" ]; then
+    ln -s "$REPO_PATH/.kgflow/cache" "$WT/.kgflow/cache"
+  fi
+  if command -v kgflow >/dev/null 2>&1; then
+    kgflow ingest --project "$WT" >/dev/null 2>&1 || true
+  fi
+fi

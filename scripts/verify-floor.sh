@@ -69,6 +69,19 @@ if [ -f "scripts/validate-harness.py" ] && command -v python3 >/dev/null 2>&1; t
   python3 scripts/validate-harness.py || fail=1
 fi
 
+# 5. Verify modified PLAN.md against kgflow graph when .kgflow/ and live Neo4j are available
+if [ -d ".kgflow" ] && [ -f "PLAN.md" ] && command -v kgflow >/dev/null 2>&1; then
+  if git rev-parse --is-inside-work-tree >/dev/null 2>&1 && git diff --name-only HEAD -- PLAN.md 2>/dev/null | grep -q '^PLAN\.md$'; then
+    if kgflow stats >/dev/null 2>&1; then
+      if ! kgflow verify PLAN.md --no-grounding; then
+        echo "FAIL [kgflow-plan]: PLAN.md failed kgflow verification (hallucinated path/symbol or rule violation)."
+        echo "  FIX: Fix cited paths/symbols in PLAN.md or run 'kgflow ingest' if files were newly added."
+        fail=1
+      fi
+    fi
+  fi
+fi
+
 if [ "$fail" -ne 0 ]; then
   echo "verify-floor: FAILED"
   exit 1

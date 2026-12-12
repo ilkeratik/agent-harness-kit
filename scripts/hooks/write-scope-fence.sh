@@ -183,7 +183,7 @@ esac
 # 5. Enforce kgflow gated skill boosting when .kgflow/ exists in repo
 if [ -n "$cwd" ] && [ -d "$cwd/.kgflow" ]; then
   case "$target" in
-    */.agents/skills/*|*/.kilocode/skills/*|*/.gemini/skills/*|*/skills/*/SKILL.md)
+    */.agents/skills/*|*/.kilo/skills/*|*/.kilocode/skills/*|*/.gemini/skills/*|*/skills/*/SKILL.md)
       jq -n --arg r "Blocked by write-scope-fence: this repo uses kgflow (.kgflow/). Stage skill updates via kg_record_lesson -> kg_propose_boost instead of editing skills directly." \
         '{decision: "deny", reason: $r}'
       exit 0

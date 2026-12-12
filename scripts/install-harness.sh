@@ -39,14 +39,14 @@ usage() {
   cat <<'EOF'
 Usage:
   bash scripts/install-harness.sh --global
-  bash scripts/install-harness.sh --repo <target_repo_dir> [--git-hook]
+  bash scripts/install-harness.sh --repo <target_repo_dir> [--git-hook] [--with-kgflow]
 
 Options:
   --global             Install on your local machine for BOTH Antigravity & Kilo Code:
                          1) Antigravity Plugin:
                             - Runs `agy plugin install <kit>` if `agy` CLI is installed, AND
                             - Stages native plugin to ~/.gemini/config/plugins/agent-harness-kit/
-                              (loads plugin.json, hooks.json, rules/AGENTS.md, 7 skills/, 2 agents/)
+                              (loads plugin.json, hooks.json, rules/AGENTS.md, 7 skills/, 3 agents/)
                             - Removes any stale duplicate ~/.gemini/config/hooks.json so hooks don't double-fire
                          2) Kilo Code Global:
                             - Skills    -> ~/.agents/skills/ (Open Agent Skills default)
@@ -58,6 +58,7 @@ Options:
                          - scripts/verify-floor.sh
                          - AGENTS.md (from AGENTS.md.template if absent)
   --git-hook           With --repo, link .git/hooks/pre-commit -> ../../scripts/verify-floor.sh
+  --with-kgflow        With --repo, initialize kgflow MCP config & Neo4j graph (`kgflow init --no-sync-skills`)
   -h, --help           Show this help message
 EOF
 }
@@ -65,6 +66,7 @@ EOF
 DO_GLOBAL=0
 REPO_DIR=""
 DO_GIT_HOOK=0
+DO_KGFLOW=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -79,6 +81,10 @@ while [ $# -gt 0 ]; do
       ;;
     --git-hook)
       DO_GIT_HOOK=1
+      shift
+      ;;
+    --with-kgflow)
+      DO_KGFLOW=1
       shift
       ;;
     -h|--help)
@@ -250,6 +256,16 @@ install_repo() {
       echo "  [ok] Linked $target/.git/hooks/pre-commit -> ../../scripts/verify-floor.sh"
     else
       echo "  [warn] Skipping --git-hook: $target/.git directory not found"
+    fi
+  fi
+
+  if [ "$DO_KGFLOW" -eq 1 ]; then
+    if command -v kgflow >/dev/null 2>&1; then
+      echo "==> Initializing kgflow MCP & Neo4j hybrid knowledge graph in $target..."
+      kgflow init --project "$target" --platforms kilocode,agents --no-sync-skills || \
+        echo "  [warn] kgflow init returned non-zero (is Neo4j running via docker compose up -d?)"
+    else
+      echo "  [warn] Skipping --with-kgflow: 'kgflow' CLI not found on PATH. Install kgflow first, then run: kgflow init --project \"$target\" --platforms kilocode,agents --no-sync-skills"
     fi
   fi
 
