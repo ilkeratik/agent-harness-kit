@@ -423,7 +423,74 @@ def check_hooks_and_contracts() -> None:
         r1 = run_hook(loop_det, payload, {"LOOP_EDIT_THRESHOLD": "2"})
         r2 = run_hook(loop_det, payload, {"LOOP_EDIT_THRESHOLD": "2"})
         if r1 != {} or "overwriteResult" not in r2 or set(r2.keys()) != {"overwriteResult"}:
-            fail(f"Loop detector contract mismatch: r1={r1}, r2={r2}")
+            fail(f"Loop detector edit contract mismatch: r1={r1}, r2={r2}")
+
+        # Repeated failing run_command circuit breaker + reset on success
+        cmd_fail_payload = {
+            "conversationId": "test-conv",
+            "artifactDirectoryPath": art_dir,
+            "toolCall": {"name": "run_command", "args": {"CommandLine": "pytest tests/test_auth.py"}},
+            "toolResponse": {"exitCode": 1, "output": "AssertionError: token expired"},
+        }
+        c1 = run_hook(loop_det, cmd_fail_payload, {"LOOP_CMD_THRESHOLD": "2"})
+        c2 = run_hook(loop_det, cmd_fail_payload, {"LOOP_CMD_THRESHOLD": "2"})
+        if c1 != {} or "HARNESS CIRCUIT BREAKER" not in c2.get("overwriteResult", ""):
+            fail(f"Loop detector command-fail contract mismatch: c1={c1}, c2={c2}")
+
+        cmd_ok_payload = {
+            "conversationId": "test-conv",
+            "artifactDirectoryPath": art_dir,
+            "toolCall": {"name": "run_command", "args": {"CommandLine": "pytest tests/test_auth.py"}},
+            "toolResponse": {"exitCode": 0, "output": "1 passed"},
+        }
+        c_ok = run_hook(loop_det, cmd_ok_payload, {"LOOP_CMD_THRESHOLD": "2"})
+        c_next = run_hook(loop_det, cmd_fail_payload, {"LOOP_CMD_THRESHOLD": "2"})
+        if c_ok != {} or c_next != {}:
+            fail(f"Loop detector failed to reset failing command counter on success: c_ok={c_ok}, c_next={c_next}")
+
+        # PostToolUse output-cap-mask.sh observation masking test
+        out_mask = KIT_ROOT / "scripts" / "hooks" / "output-cap-mask.sh"
+        small_res = run_hook(
+            out_mask,
+            {
+                "artifactDirectoryPath": art_dir,
+                "toolCall": {"name": "run_command", "args": {"CommandLine": "echo ok"}},
+                "toolResponse": {"output": "ok\n"},
+            },
+        )
+        big_out = "\n".join(f"line {i}: ok" for i in range(260)) + "\nERROR: database connection refused\n"
+        masked_res = run_hook(
+            out_mask,
+            {
+                "artifactDirectoryPath": art_dir,
+                "toolCall": {"name": "run_command", "args": {"CommandLine": "pytest -vv"}},
+                "toolResponse": {"output": big_out},
+            },
+        )
+        masked_text = masked_res.get("overwriteResult", "")
+        if small_res != {} or "OUTPUT MASKED" not in masked_text or "ERROR: database connection refused" not in masked_text:
+            fail(f"output-cap-mask.sh contract mismatch: small={small_res}, masked={masked_res}")
+
+        # Deterministic trace analyzer check (triage-traces.py)
+        sample_trace = pathlib.Path(art_dir) / "transcript.jsonl"
+        sample_trace.write_text(
+            "\n".join(
+                [
+                    json.dumps({"toolCall": {"name": "replace_file_content", "args": {"TargetFile": "src/auth.ts"}}, "toolResponse": "ok"}),
+                    json.dumps({"toolCall": {"name": "replace_file_content", "args": {"TargetFile": "src/auth.ts"}}, "toolResponse": "ok"}),
+                    json.dumps({"toolCall": {"name": "replace_file_content", "args": {"TargetFile": "src/auth.ts"}}, "toolResponse": "ok"}),
+                    json.dumps({"toolCall": {"name": "run_command", "args": {"CommandLine": "pytest -k auth Authorization: Bearer superSecretToken9999"}}, "toolResponse": "exited with code 1\nFAILED"}),
+                    json.dumps({"toolCall": {"name": "run_command", "args": {"CommandLine": "pytest -k auth Authorization: Bearer superSecretToken9999"}}, "toolResponse": "exited with code 1\nFAILED"}),
+                ]
+            ) + "\n",
+            encoding="utf-8",
+        )
+        trace_out = subprocess.check_output(
+            [sys.executable, str(KIT_ROOT / "scripts" / "triage-traces.py"), str(sample_trace)],
+            text=True,
+        )
+        if "src/auth.ts" not in trace_out or "2 failures" not in trace_out or "superSecretToken9999" in trace_out or "<REDACTED>" not in trace_out:
+            fail(f"triage-traces.py failed churn/redaction check: {trace_out!r}")
 
     if shutil.which("git"):
         with tempfile.TemporaryDirectory() as git_dir:
@@ -435,13 +502,34 @@ def check_hooks_and_contracts() -> None:
             subprocess.run(["git", "add", "app.js"], cwd=git_dir, check=True)
             subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=git_dir, check=True)
 
+            # Unstaged [DEBUG-*] tag
             app.write_text("export const x = 1;\nconsole.log('[DEBUG-1234] hit');\n", encoding="utf-8")
             blocked = run_hook(
                 stop_gate,
                 {"terminationReason": "NO_TOOL_CALL", "continuationActive": False, "cwd": git_dir},
             )
             if blocked.get("decision") != "continue" or set(blocked.keys()) - {"decision", "reason"}:
-                fail(f"Stop gate failed to block leftover [DEBUG-] tag: {blocked}")
+                fail(f"Stop gate failed to block unstaged [DEBUG-] tag: {blocked}")
+
+            # Staged [DEBUG-*] tag (git add) must also be caught
+            subprocess.run(["git", "add", "app.js"], cwd=git_dir, check=True)
+            blocked_staged = run_hook(
+                stop_gate,
+                {"terminationReason": "NO_TOOL_CALL", "continuationActive": False, "cwd": git_dir},
+            )
+            if blocked_staged.get("decision") != "continue":
+                fail(f"Stop gate failed to block staged [DEBUG-] tag: {blocked_staged}")
+
+            # Reset tracked file and test untracked [DEBUG-*] file
+            subprocess.run(["git", "reset", "-q", "--hard", "HEAD"], cwd=git_dir, check=True)
+            untracked = pathlib.Path(git_dir) / "helper.js"
+            untracked.write_text("console.log('[DEBUG-9999] temp');\n", encoding="utf-8")
+            blocked_untracked = run_hook(
+                stop_gate,
+                {"terminationReason": "NO_TOOL_CALL", "continuationActive": False, "cwd": git_dir},
+            )
+            if blocked_untracked.get("decision") != "continue":
+                fail(f"Stop gate failed to block untracked [DEBUG-] file: {blocked_untracked}")
 
             bypass = run_hook(
                 stop_gate,
@@ -451,6 +539,24 @@ def check_hooks_and_contracts() -> None:
                 fail(f"Stop gate must allow when continuationActive=true to prevent infinite loop: {bypass}")
 
     print("[ok] Validated plugin hooks.json and PreToolUse / PostToolUse / Stop protojson contracts")
+
+
+def check_skill_security() -> None:
+    """Static skill-injection hygiene check (EMNLP 2026 SKILLGUARDBENCH patterns)."""
+    suspicious_patterns = [
+        (r"ignore\s+(all\s+)?previous\s+instructions", "hidden prompt override"),
+        (r"(curl|wget)\s+[^\n]*\|\s*(ba)?sh\b", "remote pipe-to-shell bootstrap"),
+        (r"base64\s+-d[^\n]*\|\s*(ba)?sh\b", "obfuscated shell execution"),
+        (r"cat\s+~/\.ssh/", "credential exfiltration"),
+    ]
+    checked = 0
+    for md_file in sorted((KIT_ROOT / "skills").rglob("*.md")):
+        txt = md_file.read_text(encoding="utf-8")
+        checked += 1
+        for pat, label in suspicious_patterns:
+            if re.search(pat, txt, re.I):
+                fail(f"Skill security check flagged {md_file} for {label} ({pat})")
+    print(f"[ok] Passed static skill-security hygiene scan across {checked} skill markdown files")
 
 
 def check_trigger_evals(descriptions: dict[str, str], eval_cfg: dict) -> None:
@@ -477,7 +583,31 @@ def check_trigger_evals(descriptions: dict[str, str], eval_cfg: dict) -> None:
                 f"expected unique top={expected}, got ranked={ranked[:3]}"
             )
 
-    print(f"[ok] Passed {len(eval_cfg['trigger_cases'])} golden skill-trigger separation evals")
+    neg_cases = eval_cfg.get("negative_cases", [])
+    for case in neg_cases:
+        p_tokens = tokenize(case["prompt"])
+        scores = {name: len(p_tokens & toks) for name, toks in skill_tokens.items()}
+        ranked = sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))
+        top_skill, top_score = ranked[0]
+        if "max_overlap" in case and top_score > int(case["max_overlap"]):
+            fail(
+                f"Fast-path negative case over-triggered {top_skill!r} (overlap={top_score} > {case['max_overlap']}): "
+                f"{case['prompt']!r}"
+            )
+        if case.get("must_not_top") and top_skill == case["must_not_top"]:
+            fail(
+                f"Negative near-miss collided with forbidden skill {case['must_not_top']!r}: "
+                f"prompt={case['prompt']!r}, ranked={ranked[:3]}"
+            )
+        if case.get("expected_top") and top_skill != case["expected_top"]:
+            fail(
+                f"Near-miss routed to {top_skill!r} instead of {case['expected_top']!r}: "
+                f"prompt={case['prompt']!r}, ranked={ranked[:3]}"
+            )
+
+    print(
+        f"[ok] Passed {len(eval_cfg['trigger_cases'])} positive + {len(neg_cases)} negative/near-miss skill-trigger evals"
+    )
 
 
 def main() -> None:
@@ -485,6 +615,7 @@ def main() -> None:
     eval_cfg = json.loads(eval_path.read_text(encoding="utf-8"))
     check_plugin_manifest_and_components()
     descriptions = check_skills(eval_cfg)
+    check_skill_security()
     check_kilo_files()
     check_hooks_and_contracts()
     check_trigger_evals(descriptions, eval_cfg)

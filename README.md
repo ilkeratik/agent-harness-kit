@@ -1,6 +1,6 @@
 # Agent Harness Kit — Antigravity Plugin + Kilo Code Workflow Suite
 
-A production-ready **Antigravity Plugin** and **Kilo Code 2026 Harness** bundling **7 orthogonal Open Agent Skills**, **3 deterministic lifecycle hooks** (including big-file & log context-flood guards), **3 specialized subagents**, **1 ultra-lean routing rule**, **Kilo slash workflows & worktree isolation scripts**, and an **automated CI/eval validator**.
+A production-ready **Antigravity Plugin** and **Kilo Code 2026 Harness** bundling **7 orthogonal Open Agent Skills**, **4 deterministic lifecycle hooks** (context-flood input & output masking, destructive-command guard, edit/command doom-loop circuit breaker, and pre-completion stop gate), **3 specialized subagents**, **1 ultra-lean routing rule**, **Kilo slash workflows & worktree isolation scripts**, and an **automated CI/eval validator**.
 
 ## Repository & Plugin Layout
 ```text
@@ -28,11 +28,12 @@ skills/                                     # Canonical Open Agent Skills (also 
 ├── setup-script                            # Auto-initializes new Agent Manager git worktrees
 └── run-script                              # Per-worktree isolated PORT & COMPOSE_PROJECT_NAME + verify-floor.sh
 scripts/
-├── hooks/                                  # 0755 hook executables (context-flood, destructive, loop & stop guards)
+├── hooks/                                  # 0755 hook executables (context-flood, output-mask, loop & stop guards)
 ├── install-harness.sh                      # macOS / Linux / WSL local & per-repo installer
 ├── install-harness.ps1                     # Windows PowerShell local & per-repo installer
 ├── triage-logs.py                          # Zero-dep smart log/JSONL deduplicator & secret-redacted crash slicer
-├── validate-harness.py                     # Zero-dep plugin, hook, worktree & skill-trigger eval suite
+├── triage-traces.py                        # Zero-dep session transcript friction analyzer (Trace-to-Harness sensor)
+├── validate-harness.py                     # Zero-dep plugin, hook, security, worktree & skill-trigger eval suite
 └── verify-floor.sh                         # Universal computational floor sensor
 evals/
 ├── rejected-proposals.md                   # Append-only negative-knowledge ledger of cut/rejected bloat

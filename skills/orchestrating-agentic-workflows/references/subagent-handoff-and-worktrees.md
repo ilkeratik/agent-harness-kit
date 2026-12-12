@@ -11,21 +11,25 @@ Distilled from `obra/superpowers` v7 (`subagent-driven-development`), Kilo Code 
 | Unbiased adversarial diff review | Read-only `research` / reviewer subagent | `@adversarial-reviewer` (`.kilo/agents/adversarial-reviewer.md`) | Separate context, `edit: deny`; sees only spec + diff + test output. |
 | Parallel branches / competing approaches / side quests | Separate branch or sequential slices (remote VM uses `inherit` workspace) | Agent Manager **Worktree Session** + `.kilo/setup-script` & `.kilo/run-script` | Full branch, directory, and terminal isolation; requires unique ports/containers. |
 
-## 2. Minimal Subagent Handoff Packet (Copy-Paste Structure)
-Never forward your entire conversation history to a worker subagent. Pass a self-contained brief:
+## 2. Minimal Subagent Handoff Packet (Static-First for Prompt Caching)
+Never forward your entire conversation history to a worker subagent. Place **static, shared context first** (domain glossary, rubric, constraints) and **dynamic per-slice state at the tail** (slice contract, owned files, dead ends) so repeated subagent and review rounds hit prompt KV caches:
 
 ```markdown
-## Slice Assignment: <Slice ID & Name>
+## Shared Static Context (Cacheable Prefix)
+- **Domain Terms**: <Relevant terms from docs/GLOSSARY.md>
+- **Required Verification**:
+  1. Write failing seam test (`RED`) -> implement minimal deep code (`GREEN`).
+  2. Run slice test command and `bash scripts/verify-floor.sh`.
+  3. Return: files changed, test output summary, and any reversible rulings or blockers.
+
+## Dynamic Slice Assignment: <Slice ID & Name>
 - **Plan Anchor**: `PLAN.md` @ Base `<sha>` | Spec Digest: `<digest/version>`
 - **Goal & Contract**: <Exact behavior, input/output types, error semantics>
 - **Owned Files (Write Scope Fence)**: `<file1>`, `<file2>`, `<test_file>` (DO NOT edit outside these paths)
-- **Domain Terms**: <Relevant terms from docs/GLOSSARY.md>
+- **Slice Test Command**: `<exact slice test command>`
 - **Dead Ends (Do Not Retry)**: <1–3 bullets from PLAN.md Dead Ends>
-- **Required Verification**:
-  1. Write failing seam test (`RED`) -> implement minimal deep code (`GREEN`).
-  2. Run `<exact slice test command>` and `bash scripts/verify-floor.sh`.
-  3. Return: files changed, test output summary, and any reversible rulings or blockers.
 ```
+*(When archiving `PLAN.md` in non-`kgflow` repos, promote any reusable `Dead Ends` to `.agents/lessons.md` with `last_verified` date/SHA so future sessions retain them.)*
 
 ## 3. PlanFence Derivation-Currency Check (30-Second Pre-Slice Gate)
 Before executing a slice after any user follow-up, branch update, or subagent handoff:

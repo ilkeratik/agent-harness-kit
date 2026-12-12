@@ -46,6 +46,7 @@ if ($Global) {
     Copy-Item "$KitRoot\scripts\hooks\*.sh" "$PluginDest\scripts\hooks\" -Force
     Copy-Item "$KitRoot\scripts\verify-floor.sh" "$PluginDest\scripts\verify-floor.sh" -Force
     Copy-Item "$KitRoot\scripts\triage-logs.py" "$PluginDest\scripts\triage-logs.py" -Force
+    Copy-Item "$KitRoot\scripts\triage-traces.py" "$PluginDest\scripts\triage-traces.py" -Force
     Copy-Item "$KitRoot\skills\*" "$PluginDest\skills\" -Recurse -Force
 
     $ConfigPath = Join-Path $HOME ".gemini\config\config.json"
@@ -94,6 +95,7 @@ if (-not [string]::IsNullOrWhiteSpace($Repo)) {
     Copy-Item "$KitRoot\.kilo\run-script" (Join-Path $Repo ".kilo\run-script") -Force
     Copy-Item "$KitRoot\scripts\verify-floor.sh" (Join-Path $Repo "scripts\verify-floor.sh") -Force
     Copy-Item "$KitRoot\scripts\triage-logs.py" (Join-Path $Repo "scripts\triage-logs.py") -Force
+    Copy-Item "$KitRoot\scripts\triage-traces.py" (Join-Path $Repo "scripts\triage-traces.py") -Force
 
     $AgentsMd = Join-Path $Repo "AGENTS.md"
     if (-not (Test-Path $AgentsMd)) {

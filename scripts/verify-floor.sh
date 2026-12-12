@@ -6,18 +6,44 @@ set -euo pipefail
 fail=0
 
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  # 1. Zero leftover [DEBUG-*] instrumentation in added lines (excluding docs & this script)
-  debug_hits="$(git diff -U0 -- ':!*.md' ':!scripts/verify-floor.sh' ':!.agents/hooks/*' 2>/dev/null | grep -E '^\+.*\[DEBUG-' || true)"
+  if git rev-parse --verify HEAD >/dev/null 2>&1; then
+    diff_args=(diff HEAD -U0)
+  else
+    diff_args=(diff --cached -U0)
+  fi
+
+  # 1. Zero leftover [DEBUG-*] instrumentation in staged, unstaged, or untracked files
+  debug_hits="$(git "${diff_args[@]}" -- ':!*.md' ':!scripts/verify-floor.sh' ':!scripts/validate-harness.py' ':!scripts/hooks/*' ':!.agents/hooks/*' 2>/dev/null | grep -E '^\+.*\[DEBUG-' || true)"
+  untracked_files=()
+  while IFS= read -r uf; do
+    [ -n "$uf" ] || continue
+    case "$uf" in
+      *.md|scripts/verify-floor.sh|scripts/validate-harness.py|scripts/hooks/*|.agents/hooks/*) continue ;;
+    esac
+    [ -f "$uf" ] && untracked_files+=("$uf")
+  done < <(git ls-files --others --exclude-standard 2>/dev/null || true)
+
+  if [ "${#untracked_files[@]}" -gt 0 ]; then
+    untracked_debug="$(grep -HnE '\[DEBUG-' "${untracked_files[@]}" 2>/dev/null || true)"
+    [ -n "$untracked_debug" ] && debug_hits="${debug_hits}${debug_hits:+$'\n'}${untracked_debug}"
+  fi
+
   if [ -n "$debug_hits" ]; then
-    echo "FAIL [debug-tags]: Leftover [DEBUG-*] instrumentation found in git diff."
+    echo "FAIL [debug-tags]: Leftover [DEBUG-*] instrumentation found in working tree:"
+    echo "$debug_hits" | head -n 5
     echo "  FIX: Remove all temporary [DEBUG-*] logs and re-run bash scripts/verify-floor.sh."
     fail=1
   fi
 
   # 2. Zero newly introduced type/lint suppressions without justification
-  supp_hits="$(git diff -U0 -- ':!*.md' ':!scripts/verify-floor.sh' 2>/dev/null | grep -E '^\+.*(@ts-ignore|@ts-nocheck|eslint-disable|# type: ignore|# noqa)' || true)"
+  supp_hits="$(git "${diff_args[@]}" -- ':!*.md' ':!scripts/verify-floor.sh' ':!scripts/validate-harness.py' ':!scripts/hooks/*' ':!.agents/hooks/*' 2>/dev/null | grep -E '^\+.*(@ts-ignore|@ts-nocheck|eslint-disable|# type: ignore|# noqa)' || true)"
+  if [ "${#untracked_files[@]}" -gt 0 ]; then
+    untracked_supp="$(grep -HnE '(@ts-ignore|@ts-nocheck|eslint-disable|# type: ignore|# noqa)' "${untracked_files[@]}" 2>/dev/null || true)"
+    [ -n "$untracked_supp" ] && supp_hits="${supp_hits}${supp_hits:+$'\n'}${untracked_supp}"
+  fi
+
   if [ -n "$supp_hits" ]; then
-    echo "FAIL [suppressions]: Newly added lint/type suppression detected in git diff:"
+    echo "FAIL [suppressions]: Newly added lint/type suppression detected in working tree:"
     echo "$supp_hits" | head -n 5
     echo "  FIX: Resolve the underlying type/lint issue instead of suppressing it (or document explicit waiver if required by CONSTRAINTS.md)."
     fail=1

@@ -102,50 +102,7 @@ KIT_ROOT="$(resolve_kit_root)"
 
 write_workspace_hooks_json() {
   local dest="$1"
-  cat > "$dest" <<'JSON'
-{
-  "write-scope-fence": {
-    "enabled": true,
-    "PreToolUse": [
-      {
-        "matcher": "view_file|write_to_file|replace_file_content|multi_replace_file_content|run_command",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash ./hooks/write-scope-fence.sh",
-            "timeout": 5
-          }
-        ]
-      }
-    ]
-  },
-  "doom-loop-detector": {
-    "enabled": true,
-    "PostToolUse": [
-      {
-        "matcher": "replace_file_content|multi_replace_file_content|write_to_file",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash ./hooks/loop-detector.sh",
-            "timeout": 5
-          }
-        ]
-      }
-    ]
-  },
-  "pre-completion-verify-gate": {
-    "enabled": true,
-    "Stop": [
-      {
-        "type": "command",
-        "command": "bash ./hooks/stop-verify-gate.sh",
-        "timeout": 30
-      }
-    ]
-  }
-}
-JSON
+  sed 's|\./scripts/hooks/|./hooks/|g' "$KIT_ROOT/hooks.json" > "$dest"
 }
 
 enable_plugin_in_config_json() {
@@ -200,7 +157,8 @@ install_global() {
   cp -f "$KIT_ROOT/scripts/hooks/"*.sh "$plugin_dest/scripts/hooks/"
   cp -f "$KIT_ROOT/scripts/verify-floor.sh" "$plugin_dest/scripts/verify-floor.sh"
   cp -f "$KIT_ROOT/scripts/triage-logs.py" "$plugin_dest/scripts/triage-logs.py"
-  chmod +x "$plugin_dest/scripts/hooks/"*.sh "$plugin_dest/scripts/verify-floor.sh" "$plugin_dest/scripts/triage-logs.py"
+  cp -f "$KIT_ROOT/scripts/triage-traces.py" "$plugin_dest/scripts/triage-traces.py"
+  chmod +x "$plugin_dest/scripts/hooks/"*.sh "$plugin_dest/scripts/verify-floor.sh" "$plugin_dest/scripts/triage-logs.py" "$plugin_dest/scripts/triage-traces.py"
 
   for skill_dir in "$KIT_ROOT/skills/"*; do
     [ -d "$skill_dir" ] || continue
@@ -266,10 +224,11 @@ install_repo() {
   cp -f "$KIT_ROOT/.kilo/run-script" "$target/.kilo/run-script"
   chmod +x "$target/.kilo/setup-script" "$target/.kilo/run-script"
 
-  # Universal floor sensor + smart log triage helper
+  # Universal floor sensor + smart log & trace triage helpers
   cp -f "$KIT_ROOT/scripts/verify-floor.sh" "$target/scripts/verify-floor.sh"
   cp -f "$KIT_ROOT/scripts/triage-logs.py" "$target/scripts/triage-logs.py"
-  chmod +x "$target/scripts/verify-floor.sh" "$target/scripts/triage-logs.py"
+  cp -f "$KIT_ROOT/scripts/triage-traces.py" "$target/scripts/triage-traces.py"
+  chmod +x "$target/scripts/verify-floor.sh" "$target/scripts/triage-logs.py" "$target/scripts/triage-traces.py"
 
   # Seed AGENTS.md and .kilocodeignore only if absent
   if [ ! -f "$target/AGENTS.md" ]; then

@@ -20,9 +20,9 @@ Retro & Skill Authoring Progress:
 ```
 
 ### Gate 1: Trace Audit (Evidence Over Intuition)
-Inspect the failure evidence (session transcript / `transcript.jsonl`, `git log`, or `PLAN.md` Dead Ends) and classify *why* the agent struggled:
+Run `python3 scripts/triage-traces.py <transcript.jsonl>` first (or inspect `git log` / `PLAN.md` Dead Ends) to deterministically surface edit-churn hotspots, repeated failing commands, hook denials, and context floods, then classify *why* the agent struggled:
 1. **Missing visibility/sensor** (couldn't see lint, types, runtime logs, or UI).
-2. **Missing deterministic guardrail** (stopped without verifying, edited protected file, looped on same edit).
+2. **Missing deterministic guardrail** (stopped without verifying, edited protected file, looped on same edit/command).
 3. **Missing repeatable procedure** (multi-step domain workflow pasted repeatedly).
 4. **Prompt bloat / stale rule** (contradictory or model-obsolete instructions causing busywork).
 
@@ -30,7 +30,7 @@ Inspect the failure evidence (session transcript / `transcript.jsonl`, `git log`
 Always choose the **topmost** layer that solves the issue (see [references/skill-eval-and-harness-ladder.md](references/skill-eval-and-harness-ladder.md)):
 1. **Computational Sensor / Hook (0 prompt tokens, 100% deterministic)**: Custom linter with an LLM-remediation error message, structural/arch test, `scripts/verify-floor.sh`, Git hook, or `.agents/hooks.json` (`PreToolUse`/`PostToolUse`/`Stop`).
 2. **On-Demand Skill (progressive disclosure)**: Reusable multi-step workflow or domain playbook in `.agents/skills/<name>/SKILL.md` (discovered by default by both Antigravity and Kilo Code).
-3. **Repo Map Pointer (`AGENTS.md` / `docs/`)**: Keep root `AGENTS.md` ≤ ~100 lines (table of contents + validation menu + links to `docs/`). Never dump encyclopedic rules into `AGENTS.md`.
+3. **Repo Knowledge Base & Episodic Memory (`AGENTS.md` / `docs/` / `.agents/lessons.md`)**: Keep root `AGENTS.md` ≤ ~100 lines (table of contents + validation menu + links to `docs/`). In non-`kgflow` repos, persist reusable cross-session pitfalls in `.agents/lessons.md` (capped at ≤ 30 entries with `last_verified` date/SHA; prune stale entries).
 
 *(In `kgflow`-enabled repos: record verified insights with `kg_record_lesson` → `kg_propose_boost` and let the human apply via `kgflow boost apply <id>`.)*
 

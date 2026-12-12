@@ -18,11 +18,26 @@
     "enabled": true,
     "PostToolUse": [
       {
-        "matcher": "replace_file_content|multi_replace_file_content|write_to_file",
+        "matcher": "replace_file_content|multi_replace_file_content|write_to_file|run_command",
         "hooks": [
           {
             "type": "command",
             "command": "bash ./scripts/hooks/loop-detector.sh",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "output-cap-mask": {
+    "enabled": true,
+    "PostToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ./scripts/hooks/output-cap-mask.sh",
             "timeout": 5
           }
         ]

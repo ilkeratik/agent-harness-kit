@@ -27,10 +27,23 @@ if [ -z "$dirty" ]; then
   exit 0
 fi
 
-# 1. Check for leftover [DEBUG-*] instrumentation in git diff
-debug_hits="$(git -C "$cwd" diff -U0 -- ':!*.md' ':!*.sh' 2>/dev/null | grep -E '^\+.*\[DEBUG-' || true)"
+# 1. Check for leftover [DEBUG-*] instrumentation in staged, unstaged, and untracked files
+if git -C "$cwd" rev-parse --verify HEAD >/dev/null 2>&1; then
+  debug_hits="$(git -C "$cwd" diff HEAD -U0 -- ':!*.md' ':!*.sh' ':!scripts/validate-harness.py' 2>/dev/null | grep -E '^\+.*\[DEBUG-' || true)"
+else
+  debug_hits="$(git -C "$cwd" diff --cached -U0 -- ':!*.md' ':!*.sh' ':!scripts/validate-harness.py' 2>/dev/null | grep -E '^\+.*\[DEBUG-' || true)"
+fi
+
+while IFS= read -r uf; do
+  [ -n "$uf" ] || continue
+  case "$uf" in *.md|*.sh|scripts/validate-harness.py) continue ;; esac
+  if [ -f "$cwd/$uf" ] && grep -qE '\[DEBUG-' "$cwd/$uf" 2>/dev/null; then
+    debug_hits="${debug_hits}${debug_hits:+$'\n'}${uf}"
+  fi
+done < <(git -C "$cwd" ls-files --others --exclude-standard 2>/dev/null || true)
+
 if [ -n "$debug_hits" ]; then
-  jq -n --arg r "Pre-completion gate failed: leftover [DEBUG-*] instrumentation detected in git diff. Remove all diagnostic tags and re-verify before finishing." \
+  jq -n --arg r "Pre-completion gate failed: leftover [DEBUG-*] instrumentation detected in working tree (staged, unstaged, or untracked). Remove all diagnostic tags and re-verify before finishing." \
     '{decision: "continue", reason: $r}'
   exit 0
 fi

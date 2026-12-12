@@ -45,5 +45,31 @@
       "expected_skill": "kgflow-grounded-loop",
       "required_terms": ["kgflow", "Neo4j", "citations", "blast radius", "skill boosts"]
     }
+  ],
+  "negative_cases": [
+    {
+      "prompt": "Fix the spelling typo in README.md line 12 where 'recieve' should be 'receive'",
+      "must_not_top": null,
+      "max_overlap": 1,
+      "reason": "Trivial 1-line typo edit should take the fast path and not strongly trigger any heavy workflow skill."
+    },
+    {
+      "prompt": "What is the default HTTP port configured in docker-compose.yml?",
+      "must_not_top": null,
+      "max_overlap": 1,
+      "reason": "Simple read-only lookup should not trigger planning, debugging, or review skills."
+    },
+    {
+      "prompt": "Production checkout crashes with a 500 timeout and flaky test failure; isolate root cause before patching",
+      "must_not_top": "implementing-with-tdd",
+      "expected_top": "diagnosing-systematically",
+      "reason": "Near-miss: bug/crash investigation must route to diagnosing-systematically, not implementing-with-tdd."
+    },
+    {
+      "prompt": "Execute the 4 slices already written in PLAN.md using parallel subagents and git worktrees",
+      "must_not_top": "aligning-and-planning",
+      "expected_top": "orchestrating-agentic-workflows",
+      "reason": "Near-miss: executing an existing PLAN.md must route to orchestrating-agentic-workflows, not aligning-and-planning."
+    }
   ]
 }
