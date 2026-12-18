@@ -50,7 +50,11 @@ if [ "$tool_name" = "view_file" ]; then
       fsize="$(wc -c < "$vpath" 2>/dev/null || echo 0)"
       flines="$(wc -l < "$vpath" 2>/dev/null || echo 0)"
       if [ "$fsize" -gt "$MAX_WHOLE_VIEW_BYTES" ] || [ "$flines" -gt "$MAX_WHOLE_VIEW_LINES" ]; then
-        jq -n --arg r "Blocked by context-budget guard: '$vpath' is large (${flines} lines, ${fsize} bytes). Locate exact lines first with 'rg -n <symbol_or_error> $vpath' (or delegate broad exploration to a read-only subagent), then call view_file with a targeted StartLine and EndLine window (<= 200 lines)." \
+        kg_hint=""
+        if [ -n "$cwd" ] && [ -d "$cwd/.kgflow" ]; then
+          kg_hint="Use kgflow first ('kg_context' or 'kg_symbol') to avoid loading raw files; otherwise "
+        fi
+        jq -n --arg r "Blocked by context-budget guard: '$vpath' is large (${flines} lines, ${fsize} bytes). ${kg_hint}Locate exact lines first with 'rg -n <symbol_or_error> $vpath' (or delegate broad exploration to a read-only subagent), then call view_file with a targeted StartLine and EndLine window (<= 200 lines)." \
           '{decision: "deny", reason: $r}'
         exit 0
       fi
