@@ -60,7 +60,17 @@ if [ "$tool_name" = "run_command" ]; then
   if [ "$count" -ge "$CMD_THRESHOLD" ] && [ $((count % CMD_THRESHOLD)) -eq 0 ]; then
     notice="[HARNESS CIRCUIT BREAKER] Command '${norm_cmd}' has failed ${count} consecutive times in this session. Pause and apply the 3-Strike Architecture Stop: stop re-running the same failing command, re-examine root cause via diagnosing-systematically, record dead ends, or escalate."
     if [ -n "$raw_out" ]; then
-      msg="${raw_out}
+      # Guard against racing with output-cap-mask.sh: never re-dump unbounded stdout into context
+      out_bytes="$(printf '%s' "$raw_out" | wc -c | tr -d ' ')"
+      out_lines="$(printf '%s\n' "$raw_out" | wc -l | tr -d ' ')"
+      if [ "$out_bytes" -gt "${MAX_TOOL_OUTPUT_BYTES:-16384}" ] || [ "$out_lines" -gt "${MAX_TOOL_OUTPUT_LINES:-220}" ]; then
+        bounded_out="$(printf '%s\n' "$raw_out" | head -n 20)
+... [TRUNCATED ${out_lines} lines / ${out_bytes} bytes by loop-detector] ...
+$(printf '%s\n' "$raw_out" | tail -n 30)"
+      else
+        bounded_out="$raw_out"
+      fi
+      msg="${bounded_out}
 
 ${notice}"
     else
