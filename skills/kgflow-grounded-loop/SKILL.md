@@ -4,32 +4,28 @@ description: Use when planning, implementing, debugging, reviewing, or answering
 ---
 # kgflow Grounded Loop
 
-Composes underneath `aligning-and-planning`, `orchestrating-agentic-workflows`, `diagnosing-systematically`, `implementing-with-tdd`, `verifying-and-reviewing`, and `retrospecting-and-authoring-skills`: **kgflow** provides the token-budgeted project graph, provenance verifier, and gated skill-boosting memory.
+Composes underneath `aligning-and-planning`, `orchestrating-agentic-workflows`, `diagnosing-systematically`, `implementing-with-tdd`, `verifying-and-reviewing`, and `retrospecting-and-authoring-skills`.
 
 ## When to Use vs. Skip
-- **Use when**: Working in a repository with `kg_*` MCP tools or `.kgflow/` configured—before reading files, editing public symbols, finalizing plans/summaries, or recording reusable lessons.
-- **When NOT to use**: Repositories without `kgflow` / `kg_*` tools available (fall back cleanly to `rg` + targeted file reads in `AGENTS.md`), or pure prose edits with no code/doc graph dependency.
+- **Use when**: Repository has `.kgflow/` or `kg_*` MCP tools (5-tool surface: `kg_context`, `kg_query`, `kg_verify`, `kg_ingest`, `kg_learn`).
+- **When NOT to use**: Repos without `kgflow` / `kg_*` tools (fall back to `rg` + targeted slices), or trivial 1-line edits.
 
-## 1. ORIENT (One Call, Not Twenty File Reads)
-- Call `kg_context(task, token_budget=3200)` first → returns `CONSTRAINTS.md`, `docs/GLOSSARY.md`, active rules & verified lessons, relevant symbols/doc sections (full), 1–2 hop neighbor signatures, and blast radius.
-- Gaps only: `kg_symbol(name)` for exact source + callers/callees, `kg_search(query, types=[...])` for discovery.
-- Read raw files only for lines you are about to edit.
+## 1. ORIENT (One Call)
+- `kg_context(task, token_budget=3200)` → rules, glossary, PPR-ranked symbols/doc sections with compact `[ref: S-xxxxxxxx]` citations, freshness check, and blast radius.
+- Gaps only: `kg_query(query, mode="symbol")` or `kg_query(query, mode="search")`. Read raw files only for lines you are about to edit.
 
 ## 2. PLAN / DIAGNOSE with Provenance
-- Cite `[ref: <node_id>]` verbatim from tool output for claims about existing code, docs, rules, or history (and pair `[OBSERVED <file:line>]` in diagnostic evidence ledgers).
-- Unknown? State `[UNKNOWN — searched <scope>]` or `NOT IN CONTEXT` and look it up—never guess.
-- Run `kg_verify(plan)` (or `kg_verify(PLAN.md)`) and fix every `error` (invalid citation, missing file, hallucinated symbol, rule violation) before editing.
+- Cite `[ref: <id>]` verbatim (and pair `[OBSERVED <file:line>]` in diagnostic ledgers). Unknowns: `[UNKNOWN — searched <scope>]` or `NOT IN CONTEXT`.
+- Run `kg_verify(plan)` and fix every `error` before editing.
 
 ## 3. ACT Safely
-- Before editing a public symbol: call `kg_impact(symbol)` to map transitive dependents.
-- Follow `implementing-with-tdd` (RED → GREEN → REFACTOR) or `diagnosing-systematically` (RED oracle → root-cause fix).
-- After editing: call `kg_ingest(paths=[...changed files])` (fast, incremental) so the graph stays synchronized.
+- Before editing a public symbol: `kg_query(symbol, mode="impact")`.
+- Follow `implementing-with-tdd` or `diagnosing-systematically`.
+- After editing: `kg_ingest(paths=[...changed files])`.
 
 ## 4. CHECK
-- Run `kg_verify(final_summary)` alongside tests / `scripts/verify-floor.sh`; target `passed: true`, `hallucination_risk < 0.35`, zero leftover `[DEBUG-*]` tags, and zero `stale_span_hash` warnings.
+- Run `kg_verify(final_summary)` alongside tests / `scripts/verify-floor.sh` (`passed: true`, zero `[DEBUG-*]` tags, zero stale spans).
 
-## 5. LEARN (Gated Skill & Instruction Boosting)
-- When a task reveals a non-obvious, reusable project insight (pitfall, invariant, hidden coupling) backed by real graph nodes:
-  1. `kg_record_lesson(task_summary, insight, evidence_refs=[node_ids], anti_pattern=...)`
-  2. `kg_propose_boost(lesson_id)` → stages a reviewable unified diff in `.kgflow/staging/`.
-- Report the `proposal_id` to the user; humans apply with `kgflow boost apply <id>`. **Never directly edit skills for learned insights in a kgflow-enabled repo.**
+## 5. LEARN (Gated Skill Boosting)
+- `kg_learn(action="record", insight=..., evidence_refs=[...], anti_pattern=...)` → `kg_learn(action="propose", lesson_id=...)`.
+- Report the `proposal_id`; humans apply with `kgflow boost apply <id>`. **Never edit skills directly in a `.kgflow/` repo.**

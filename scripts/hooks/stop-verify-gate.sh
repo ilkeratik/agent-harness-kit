@@ -58,14 +58,15 @@ if [ -x "$cwd/scripts/verify-floor.sh" ] || [ -f "$cwd/scripts/verify-floor.sh" 
   fi
 fi
 
-# 3. Auto-sync dirty files into kgflow graph when .kgflow/ and kgflow CLI are available (best-effort, non-blocking)
-if [ -d "$cwd/.kgflow" ] && command -v kgflow >/dev/null 2>&1; then
+# 3. Auto-sync dirty + untracked files into kgflow graph when .kgflow/ and kgflow CLI are available (best-effort, non-blocking)
+kg_bin="$(command -v kgflow 2>/dev/null || ([ -x "$HOME/.local/bin/kgflow" ] && printf '%s' "$HOME/.local/bin/kgflow") || true)"
+if [ -d "$cwd/.kgflow" ] && [ -n "$kg_bin" ]; then
   changed_args=()
   while IFS= read -r rel_file; do
     [ -n "$rel_file" ] && [ -f "$cwd/$rel_file" ] && changed_args+=(--path "$rel_file")
-  done < <(git -C "$cwd" diff --name-only HEAD 2>/dev/null || true)
+  done < <({ git -C "$cwd" diff --name-only HEAD 2>/dev/null || true; git -C "$cwd" ls-files --others --exclude-standard 2>/dev/null || true; } | sort -u)
   if [ "${#changed_args[@]}" -gt 0 ]; then
-    kgflow ingest --project "$cwd" "${changed_args[@]}" >/dev/null 2>&1 || true
+    "$kg_bin" ingest --project "$cwd" "${changed_args[@]}" >/dev/null 2>&1 || true
   fi
 fi
 
