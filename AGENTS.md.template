@@ -1,6 +1,6 @@
 # AGENTS.md — Repository Map (Keep ≤ ~100 Lines)
 
-> **Rule of Thumb**: This file is a table of contents, not an encyclopedia. Put deep docs in `docs/`, repeatable workflows in `.agents/skills/`, and hard invariants in linters/tests/hooks.
+> **Setup Over Prompts**: Keep only facts the model cannot discover from code. Put deep docs in `docs/`, repeatable workflows + `## Gotchas` in `.agents/skills/`, and zero-exception invariants in deny-rules/linters/hooks (`scripts/verify-floor.sh`).
 
 ## 1. Repository Map
 - `src/` — Application source code
@@ -25,9 +25,9 @@
 
 ## 4. Workflow Routing (Progressive Disclosure)
 - Ambiguous / `>8` files / high-stakes → load `aligning-and-planning`
-- Executing `PLAN.md` (`>=2` slices) / parallel subagents or worktrees → load `orchestrating-agentic-workflows`
+- Executing `PLAN.md` (`>=2` slices) / parallel subagents / scheduled automations → load `orchestrating-agentic-workflows`
 - Bug / test failure / crash / regression → load `diagnosing-systematically`
 - Feature / refactor / single plan slice → load `implementing-with-tdd`
 - Before declaring non-trivial work done → load `verifying-and-reviewing`
-- Recurring friction / skill or hook edits → load `retrospecting-and-authoring-skills`
+- Recurring friction / unhobbling bloated rules / skill or hook edits → load `retrospecting-and-authoring-skills`
 - Repo with `.kgflow/` or `kg_*` tools → load `kgflow-grounded-loop` first

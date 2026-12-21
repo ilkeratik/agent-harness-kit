@@ -30,6 +30,8 @@ SECRET_PATTERNS = [
 ]
 
 EDIT_TOOLS = {"write_to_file", "replace_file_content", "multi_replace_file_content", "edit_file", "Edit", "Write"}
+READ_TOOLS = {"view_file", "read_file", "Read"}
+SUBAGENT_TOOLS = {"invoke_subagent", "Task", "task"}
 HOOK_SIGNALS = (
     "Blocked by ",
     "[HARNESS CIRCUIT BREAKER]",
@@ -131,9 +133,13 @@ def analyze_paths(paths: list[pathlib.Path]) -> dict[str, Any]:
     file_edits: collections.Counter[str] = collections.Counter()
     failed_cmds: collections.Counter[str] = collections.Counter()
     hook_hits: collections.Counter[str] = collections.Counter()
+    redundant_reads: collections.Counter[str] = collections.Counter()
     heaviest_outputs: list[tuple[int, str, str]] = []
+    subagent_spawns = 0
+    last_read_sig = ""
 
     for path in paths:
+        last_read_sig = ""
         lines = sys.stdin.read().splitlines() if str(path) == "-" else path.read_text(encoding="utf-8", errors="replace").splitlines()
         for line in lines:
             line = line.strip()
@@ -153,11 +159,25 @@ def analyze_paths(paths: list[pathlib.Path]) -> dict[str, Any]:
                 combined = f"{res_str}\n{err_str}"
                 tool_counts[tool] += 1
 
-                # Track edit churn
+                # Track edit churn & Unhobbling anti-patterns (redundant re-read rituals & subagent over-delegation)
                 if tool in EDIT_TOOLS:
                     target = str(args.get("TargetFile") or args.get("AbsolutePath") or args.get("path") or args.get("file_path") or "")
                     if target:
                         file_edits[target] += 1
+                    last_read_sig = ""
+                elif tool in READ_TOOLS:
+                    rpath = str(args.get("AbsolutePath") or args.get("Path") or args.get("file_path") or args.get("path") or "")
+                    sline = str(args.get("StartLine") or args.get("offset") or "")
+                    eline = str(args.get("EndLine") or args.get("limit") or "")
+                    sig = f"{rpath}:{sline}-{eline}"
+                    if rpath and sig == last_read_sig:
+                        redundant_reads[sig] += 1
+                    last_read_sig = sig
+                elif tool in SUBAGENT_TOOLS:
+                    subagent_spawns += 1
+                    last_read_sig = ""
+                else:
+                    last_read_sig = ""
 
                 # Track failures
                 is_err = bool(err_str) or bool(re.search(r"exited with code [1-9][0-9]*|\"decision\"\s*:\s*\"deny\"|Traceback|AssertionError|\bFAILED\b", combined))
@@ -192,8 +212,13 @@ def analyze_paths(paths: list[pathlib.Path]) -> dict[str, Any]:
         recommendations.append("L1 [Context Flood]: Tool output exceeded 16KB. Ensure output-cap-mask.sh is active and use scripts/triage-logs.py or rg/jq filters.")
     if hook_hits:
         recommendations.append("L2/L3 [Hook Friction]: Inspect recurring hook denials—either the guardrail caught real drift (keep) or rules/skills need clearer remediation examples.")
+    if redundant_reads:
+        recommendations.append("Unhobbling [Redundant Read/Lookup Ritual]: Back-to-back identical file reads detected (+23% token waste). Strip 'double-check your lookup' prompt crutches.")
+    total_edits = sum(file_edits.values())
+    if subagent_spawns >= 2 and total_edits <= 1:
+        recommendations.append("Unhobbling [Subagent Over-Delegation]: Spawned >=2 subagents on a <=1-edit session (+55% token overhead). Handle T0/T1 lookups directly in the main agent.")
     if not recommendations:
-        recommendations.append("Clean session: no major edit churn, repeated command failures, or context floods detected.")
+        recommendations.append("Clean session: no major edit churn, repeated command failures, unhobbling rituals, or context floods detected.")
 
     return {
         "total_records": total_records,
@@ -201,6 +226,8 @@ def analyze_paths(paths: list[pathlib.Path]) -> dict[str, Any]:
         "tool_errors": dict(tool_errors.most_common(15)),
         "edit_churn_files": churn_files,
         "repeated_failed_commands": repeated_failed_cmds,
+        "redundant_reads": redundant_reads.most_common(5),
+        "subagent_spawns": subagent_spawns,
         "hook_signals": dict(hook_hits.most_common(10)),
         "heaviest_outputs": [{"bytes": b, "tool": t, "target": lbl} for b, t, lbl in heaviest_outputs[:5]],
         "recommendations": recommendations,
@@ -222,6 +249,10 @@ def format_markdown(report: dict[str, Any]) -> str:
         lines.append("\n## Repeated Failing Commands (>=2 failures)")
         for cmd, cnt in report["repeated_failed_commands"]:
             lines.append(f"- `{cmd}`: {cnt} failures")
+    if report.get("redundant_reads"):
+        lines.append("\n## Redundant Read/Lookup Rituals (Unhobbling Audit)")
+        for sig, cnt in report["redundant_reads"]:
+            lines.append(f"- `{sig}`: {cnt} redundant back-to-back read(s)")
     if report["hook_signals"]:
         lines.append("\n## Harness Hook Signals")
         for sig, cnt in report["hook_signals"].items():

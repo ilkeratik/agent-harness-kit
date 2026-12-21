@@ -1,6 +1,6 @@
 # Agent Harness Kit — Antigravity Plugin + Kilo Code Workflow Suite
 
-A production-ready **Antigravity Plugin** and **Kilo Code 2026 Harness** bundling **7 orthogonal Open Agent Skills**, **4 deterministic lifecycle hooks** (context-flood input & output masking, destructive-command guard, edit/command doom-loop circuit breaker, and pre-completion stop gate), **3 specialized subagents**, **1 ultra-lean routing rule**, **Kilo slash workflows & worktree isolation scripts**, and an **automated CI/eval validator**.
+A production-ready **Antigravity Plugin** and **Kilo Code Dec 2026 Harness** bundling **7 orthogonal Open Agent Skills** (incorporating scheduled agent automations with state-bookmark ledgers, fail-loud source checks, risk-tiered base-branch verification, and Dec 2026 Unhobbling practices), **4 deterministic lifecycle hooks** (vault/secret-exfiltration & governance-tamper fence, context-flood input & output masking, edit/command doom-loop circuit breaker, and pre-completion stop gate), **3 specialized subagents**, **1 ultra-lean routing rule**, **Kilo slash workflows & worktree isolation scripts**, and an **automated CI/unhobbling/eval validator**.
 
 ## Repository & Plugin Layout
 ```text

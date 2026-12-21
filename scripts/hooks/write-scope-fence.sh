@@ -52,7 +52,7 @@ if [ "$tool_name" = "view_file" ]; then
       if [ "$fsize" -gt "$MAX_WHOLE_VIEW_BYTES" ] || [ "$flines" -gt "$MAX_WHOLE_VIEW_LINES" ]; then
         kg_hint=""
         if [ -n "$cwd" ] && [ -d "$cwd/.kgflow" ]; then
-          kg_hint="Use kgflow first ('kg_context' or 'kg_symbol') to avoid loading raw files; otherwise "
+          kg_hint="Use kgflow first ('kg_context' or 'kg_query' with mode='symbol') to avoid loading raw files; otherwise "
         fi
         jq -n --arg r "Blocked by context-budget guard: '$vpath' is large (${flines} lines, ${fsize} bytes). ${kg_hint}Locate exact lines first with 'rg -n <symbol_or_error> $vpath' (or delegate broad exploration to a read-only subagent), then call view_file with a targeted StartLine and EndLine window (<= 200 lines)." \
           '{decision: "deny", reason: $r}'
@@ -106,6 +106,23 @@ if [ "$tool_name" = "run_command" ]; then
   # 1d. Require explicit user confirmation ("ask") on high-risk destructive operations
   if printf '%s' "$cmd_line" | grep -Eiq '(git[[:space:]]+reset[[:space:]]+--hard|git[[:space:]]+clean[[:space:]]+-[A-Za-z]*f|drop[[:space:]]+(table|database)[[:space:]])'; then
     jq -n --arg r "Destructive command detected ($cmd_line). Confirm before discarding uncommitted work or dropping data." \
+      '{decision: "ask", reason: $r}'
+    exit 0
+  fi
+
+  # 1e. Vault & secret-exfiltration boundary guard (Building Effective Agent Automations)
+  if printf '%s' "$cmd_line" | grep -Eq '(^|[;&|[:space:]])(curl|wget|nc|netcat|scp|rsync)([[:space:]]|$)'; then
+    if printf '%s' "$cmd_line" | grep -Eq '(\$\{?(ANTHROPIC|OPENAI|OPENROUTER|GEMINI|GITHUB|AWS)_[A-Z0-9_]*(KEY|TOKEN|SECRET)\}?|(~|\$\{?HOME\}?)/\.(ssh|aws)(/|[[:space:];&|"'\'']|$)|(@|--post-file[=[:space:]]+|<[[:space:]]*)([^[:space:]]*/)?\.env([.[:space:];&|"'\'']|$)|(^|[;&|[:space:]])cat[[:space:]]+([^|]*/)?\.env([.[:space:]]|[[:space:]]*\|))'; then
+      jq -n --arg r "Blocked by vault-boundary guard: refusing network command that interpolates or uploads credentials/secrets ($cmd_line). Keep credentials isolated outside outbound shell payloads." \
+        '{decision: "deny", reason: $r}'
+      exit 0
+    fi
+  fi
+
+  # 1f. Shell judge-tamper confirmation (prevent silent shell overwrite/removal of verification hooks or constraints)
+  if printf '%s' "$cmd_line" | grep -Eq '(>|>>|[[:space:]]tee[[:space:]]|sed[[:space:]]+-i|perl[[:space:]]+-i|(^|[;&|[:space:]])(rm|mv|cp|chmod)[[:space:]])' && \
+     printf '%s' "$cmd_line" | grep -Eq '(^|[[:space:]/\"'\''])(CONSTRAINTS\.md|verify-floor\.sh|hooks\.json|scripts/hooks/|\.agents/hooks/|\.claude/settings(\.local)?\.json)([[:space:]\"'\'';&|]|$)'; then
+    jq -n --arg r "Governance/verifier shell modification detected ($cmd_line). Confirm before altering repository deny-rules, constraints, or verification hooks." \
       '{decision: "ask", reason: $r}'
     exit 0
   fi
@@ -184,11 +201,20 @@ case "$base" in
     ;;
 esac
 
+# 4b. Verifier & governance integrity gate ("never let the diff silently edit its own judge")
+case "$target" in
+  */CONSTRAINTS.md|CONSTRAINTS.md|*/verify-floor.sh|verify-floor.sh|*/hooks.json|hooks.json|*/scripts/hooks/*|scripts/hooks/*|*/.agents/hooks/*|.agents/hooks/*|*/.claude/settings.json|.claude/settings.json|*/.claude/settings.local.json|.claude/settings.local.json)
+    jq -n --arg r "Governance/verifier modification detected ($target). Confirm before altering repository deny-rules, constraints, or verification hooks." \
+      '{decision: "ask", reason: $r}'
+    exit 0
+    ;;
+esac
+
 # 5. Enforce kgflow gated skill boosting when .kgflow/ exists in repo
 if [ -n "$cwd" ] && [ -d "$cwd/.kgflow" ]; then
   case "$target" in
     */.agents/skills/*|*/.kilo/skills/*|*/.kilocode/skills/*|*/.gemini/skills/*|*/skills/*/SKILL.md)
-      jq -n --arg r "Blocked by write-scope-fence: this repo uses kgflow (.kgflow/). Stage skill updates via kg_record_lesson -> kg_propose_boost instead of editing skills directly." \
+      jq -n --arg r "Blocked by write-scope-fence: this repo uses kgflow (.kgflow/). Stage skill updates via kg_learn(action='record' -> 'propose') instead of editing skills directly." \
         '{decision: "deny", reason: $r}'
       exit 0
       ;;

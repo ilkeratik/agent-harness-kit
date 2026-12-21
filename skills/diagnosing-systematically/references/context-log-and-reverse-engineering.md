@@ -5,7 +5,7 @@ Distilled from `morluto/rea` (`rea-analysis-optimization`, `reverse-engineer-any
 ## 1. The 4-Step Context Funnel (Never Dump Whole Files or Logs)
 Push filtering and projection to deterministic CLI tools *before* tokens enter the LLM context:
 1. **Locate (`O(1)` tokens)**:
-   - Code symbols / callers: `rg -n --max-count 30 "<symbol>" src/` (or `kg_symbol` / `kg_context` when `kgflow` is active).
+   - Code symbols / callers: `rg -n --max-count 30 "<symbol>" src/` (or `kg_query(mode="symbol")` / `kg_context` when `kgflow` is active).
    - File map: `rg --files` or `find . -maxdepth 3 -not -path '*/.*'`.
 2. **Slice (`<= 120–200` lines)**:
    - Read **only** the target function/window (`view_file` with `StartLine`..`EndLine`, or `sed -n '120,210p' file`).

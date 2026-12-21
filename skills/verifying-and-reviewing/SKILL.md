@@ -1,54 +1,46 @@
 ---
 name: verifying-and-reviewing
-description: Use before declaring any non-trivial code change, bug fix, or PR complete. Runs two-axis verification (spec/behavior compliance + architecture/maintainability), spawns a fresh-context adversarial reviewer in a bounded fix loop, checks runtime/visual legibility, and enforces deterministic floor checks.
+description: Use before declaring any non-trivial code change, bug fix, or PR complete. Runs risk-tiered base-branch verification (E2E/property/differential + spec compliance + architecture), spawns a fresh-context adversarial reviewer on medium/high-risk diffs, checks runtime/visual legibility, and enforces deterministic floor checks.
 ---
 # Verifying and Reviewing
 
-Never trust the same context window that wrote the code to be its sole judge. Close the loop against the **original specification**, deterministic checks, and an unbiased reviewer before claiming "done."
+Never let the same context window that wrote the code grade its own homework unchecked—and never let a diff weaken the rules or tests used to judge it.
 
 ## When to Use vs. Skip
-- **Use when**: Completing a feature, refactor, bug fix, `PLAN.md` milestone, or any change touching `>=2` files, public contracts, auth/billing, or UI.
-- **When NOT to use**: Single-line typo/comment fixes or pure read-only research.
+- **Use when**: Completing a feature, refactor, bug fix, `PLAN.md` milestone, or any change touching `>=2` files, public contracts, auth/billing, automations, or UI.
+- **When NOT to use**: Single-line typo/comment edits or pure read-only research—and **never** run a secondary reviewer after every individual tool call (*Unhobbling* anti-pattern: +89% token cost for zero accuracy gain).
 
 ## Gated Verification Loop
 ```markdown
 Verification & Review Progress:
-- [ ] Gate 1: Computational Floor (tests, typecheck, lint, verify-floor.sh, zero [DEBUG-] tags)
-- [ ] Gate 2: Spec & Behaviour Harness (diff vs. original user prompt + revert-to-red/mutation check)
-- [ ] Gate 3: Fresh-Context Adversarial Review (isolated reviewer; max 2–3 fix rounds)
-- [ ] Gate 4: Runtime / Visual Legibility (CLI/API → DOM/a11y → screenshot when runtime/UI matters)
-- [ ] Gate 5: Provenance & Closure (kg_ingest + kg_verify if kgflow active; update PLAN.md)
+- [ ] Gate 1: Computational Floor & Base-Branch Integrity (verify-floor.sh, zero [DEBUG-], zero skipped tests)
+- [ ] Gate 2: High-Leverage Verification Pillars (E2E journey / property invariants / differential parity)
+- [ ] Gate 3: Risk-Tiered Adversarial Review (LOW: single-pass | MEDIUM/HIGH: isolated high-effort reviewer)
+- [ ] Gate 4: Runtime / Visual Legibility (CLI/API execution -> DOM/console -> targeted visual check)
+- [ ] Gate 5: Provenance & Honest Verification Stamp (kg_ingest + kg_verify; record verified_by evidence)
 ```
 
-### Gate 1: Computational Floor (Deterministic First)
-Run the repo's fastest deterministic sensors before spending reasoning tokens:
-1. Run `bash scripts/verify-floor.sh` if present; otherwise run the repo's typecheck, linter, and targeted + neighboring test suite.
-2. Confirm zero leftover diagnostic tags (`rg "\[DEBUG-"`), zero newly introduced lint/type suppressions (`@ts-ignore`, `eslint-disable`, `# noqa` without justification), and clean `git diff --stat` matching task scope.
+### Gate 1: Computational Floor & Verifier Integrity
+1. Run `bash scripts/verify-floor.sh` (if present) plus repo typecheck, linter, and affected test suites.
+2. **Base-Branch Verifier Honesty**: Compare against the base branch to confirm the diff did **not** pass by weakening assertions, adding `.skip` / `@pytest.mark.skip`, or relaxing `verify-floor.sh` / `CONSTRAINTS.md` / hooks.
 
-### Gate 2: Spec & Behaviour Harness (Compare Against Spec, Not Own Code)
-1. Re-read the **original user request** and `PLAN.md` acceptance criteria line-by-line. Verify every requirement and edge case is backed by an executed check—not by visually re-reading your own code.
-2. **Test-Quality Check (Anti-Tautology)**: For critical behavioral logic, confirm tests cross the public seam and would actually go `RED` if the core behavior were broken (mentally or via a quick revert/mutation check).
+### Gate 2: Beyond-Unit Verification Pillars (Compare Against Spec, Not Own Code)
+Re-read the original user prompt and `PLAN.md` `Done When` criteria line-by-line, and match test depth to change type:
+- **End-to-End (E2E) Journey**: Exercise the real user/CLI/API flow across wiring boundaries (unit mocks hide integration breakage).
+- **Property-Based Invariants**: For parsers, serializers, schedulers, or state machines, test invariants across generated/edge inputs (`Hypothesis`, `fast-check`, `proptest`).
+- **Differential Parity**: For refactors and migrations, feed identical inputs into old vs. new paths and assert output parity.
+- **Fault / Chaos Hardening**: For stateful or concurrent services, verify loud failure and recovery under timeout/drop faults.
 
-### Gate 3: Proportional Adversarial Review (Bounded Loop)
-Scale review cost to blast radius (`gstack-evals` finding: multi-agent review adds +22.6 pts on complex bugs, while single-pass avoids 8x token overhead on small diffs):
-- **Small / Low-Risk Diffs (`<=3` files, single module)**: Run one strict single-pass audit against [references/review-checklist.md](references/review-checklist.md).
-- **Multi-Slice, `>=4` Files, or High-Risk (auth, billing, schemas, concurrency)**: Spawn the isolated, read-only `adversarial-reviewer` subagent using a **high-reasoning model tier**, passing **only** the original spec / `PLAN.md` criteria, `git diff`, and Gate 1 test output *(omit author rationale to prevent confirmation bias)*.
+### Gate 3: Risk-Tiered Adversarial Review (`LOW` / `MEDIUM` / `HIGH`)
+Route review depth by blast radius (`verify-floor.sh` prints `[risk=LOW|MEDIUM|HIGH]`; see [references/review-checklist.md](references/review-checklist.md)):
+- **`LOW` (`<=3` leaf/doc/test files, reversible)**: Single-pass checklist audit; skip multi-agent overhead.
+- **`MEDIUM` / `HIGH` (`>=4` files, `src/` contracts, auth, billing, schemas, hooks, migrations)**: Spawn isolated read-only `adversarial-reviewer` at **high/max effort**, passing **only** the original spec, `git diff <base>...HEAD`, and Gate 1–2 output *(omit author rationale)*. Fix `BLOCKER`s (max 2–3 rounds) and re-run Gate 1 after the final edit.
 
-Audit two axes: **Axis 1 (Behaviour & Correctness)** and **Axis 2 (Architecture & Maintainability)**.
-**Loop Cap**: Fix `BLOCKER` findings and re-run Gate 1. Cap at **2–3 rounds**; escalate remaining tradeoffs to the user.
+### Gate 4 & 5: Runtime Legibility, `kgflow` Provenance & Honest Stamp
+- Exercise real CLI/server entrypoints or DOM/console/code-driven visuals when runtime behavior or layout changed.
+- If `kg_*` tools are active: run `kg_ingest(paths=[...])` and `kg_verify(final_summary)` (`passed: true`, `hallucination_risk < 0.35`).
+- Report an honest **Verification Stamp** (`verified_by: e2e | property | differential | unit | none`) with exact commands and pass counts.
 
-### Gate 4: Runtime & Visual Legibility (When Applicable)
-Unit tests alone miss broken layouts, startup crashes, and runtime log noise. Escalate only as high as needed:
-1. **Backend / CLI**: Run the real entrypoint/command, inspect exit code, latency, and structured logs.
-2. **Web / UI**: Inspect DOM/accessibility tree and console errors first; capture targeted screenshots only when layout/visual styling matters.
-
-### Gate 5: Provenance & Closure
-- If `kg_*` tools are active: run `kg_ingest(paths=[...changed files])` and `kg_verify(final_summary)` (target `passed: true`, `hallucination_risk < 0.35`, zero stale span hashes).
-- Check off completed slices in `PLAN.md` (or archive/remove per repo norm) and report exact commands run + observed pass counts.
-
-## Anti-Rationalization Guards
-| Excuse / Trap | Reality & Required Action |
-| :--- | :--- |
-| "I just read my diff and it looks clean" | Self-review in the author's context misses blind spots. Run deterministic checks + fresh-context review. |
-| "The unit tests pass, so UI/runtime must work" | Mocks hide wiring and layout bugs. Run the lowest-cost runtime/legibility check that exercises the real path. |
-| "One tiny follow-up tweak after review, no need to re-run tests" | Post-review tweaks cause classic regressions. Re-run Gate 1 after the final edit. |
+## Gotchas
+- **Post-review tweak trap**: Editing 2 lines after review without re-running Gate 1 is the #1 source of shipped regressions.
+- **Grading with a mutated rubric**: Always treat changes to tests, linters, or `CONSTRAINTS.md` as `HIGH`-risk items requiring explicit human scrutiny.

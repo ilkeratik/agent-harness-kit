@@ -27,17 +27,17 @@ if [ -z "$dirty" ]; then
   exit 0
 fi
 
-# 1. Check for leftover [DEBUG-*] instrumentation in staged, unstaged, and untracked files
+# 1. Check for leftover [DEBUG-xxxx] instrumentation in staged, unstaged, and untracked files (ignores literal [DEBUG-*] doc placeholders)
 if git -C "$cwd" rev-parse --verify HEAD >/dev/null 2>&1; then
-  debug_hits="$(git -C "$cwd" diff HEAD -U0 -- ':!*.md' ':!*.sh' ':!scripts/validate-harness.py' 2>/dev/null | grep -E '^\+.*\[DEBUG-' || true)"
+  debug_hits="$(git -C "$cwd" diff HEAD -U0 -- ':!*.md' ':!*.sh' ':!scripts/validate-harness.py' 2>/dev/null | grep -E '^\+.*\[DEBUG-[A-Za-z0-9_-]' || true)"
 else
-  debug_hits="$(git -C "$cwd" diff --cached -U0 -- ':!*.md' ':!*.sh' ':!scripts/validate-harness.py' 2>/dev/null | grep -E '^\+.*\[DEBUG-' || true)"
+  debug_hits="$(git -C "$cwd" diff --cached -U0 -- ':!*.md' ':!*.sh' ':!scripts/validate-harness.py' 2>/dev/null | grep -E '^\+.*\[DEBUG-[A-Za-z0-9_-]' || true)"
 fi
 
 while IFS= read -r uf; do
   [ -n "$uf" ] || continue
   case "$uf" in *.md|*.sh|scripts/validate-harness.py) continue ;; esac
-  if [ -f "$cwd/$uf" ] && grep -qE '\[DEBUG-' "$cwd/$uf" 2>/dev/null; then
+  if [ -f "$cwd/$uf" ] && grep -qE '\[DEBUG-[A-Za-z0-9_-]' "$cwd/$uf" 2>/dev/null; then
     debug_hits="${debug_hits}${debug_hits:+$'\n'}${uf}"
   fi
 done < <(git -C "$cwd" ls-files --others --exclude-standard 2>/dev/null || true)

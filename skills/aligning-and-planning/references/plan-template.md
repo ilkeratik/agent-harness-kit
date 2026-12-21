@@ -8,7 +8,8 @@ Write `PLAN.md` at the repo root (or `.agents/state/PLAN.md` if gitignored). Re-
 ## Goal & Why (Goal Ancestry)
 - **User Outcome**: <1–2 sentences on what changes for the user/caller and why>
 - **Non-Goals / Skipped**: <Explicit YAGNI cuts agreed during alignment>
-- **Constraints & Blast Radius**: <1-way vs 2-way door, migrations, auth/perf invariants>
+- **Constraints & Blast Radius**: <1-way vs 2-way door, migrations, auth/perf invariants> | **Risk Tier**: `<LOW | MEDIUM | HIGH>`
+- **Front-Loaded Setup**: <Required runners, sandbox/deny-rule permissions, stable model/effort tier for prompt-cache consistency>
 - **Derivation Frontier (PlanFence)**: `Base Commit`: `<git rev-parse --short HEAD>` | `Spec / Schema Inputs`: `<files or version digest>` *(re-check before slice dispatch; replan once if inputs moved)*
 
 ## Auto-Decided Defaults & Resolved Forks
@@ -22,14 +23,14 @@ Write `PLAN.md` at the repo root (or `.agents/state/PLAN.md` if gitignored). Re-
 - **Depends on**: none
 - **Owned Files**: `src/...`, `tests/...`
 - **Seam & Contract**: <Input/output types, invariants, error cases>
-- **Red → Green Check**: `pnpm vitest run tests/...`
+- **Done When (`Red → Green Check`)**: `pnpm vitest run tests/...` + <observable completion criterion>
 - **Status / Notes**: pending
 
 ### [ ] Slice 2: <Next slice>
 - **Depends on**: Slice 1
 - **Owned Files**: `src/...`, `tests/...`
 - **Seam & Contract**: <...>
-- **Red → Green Check**: `<exact command>`
+- **Done When (`Red → Green Check`)**: `<exact command>` + <observable completion criterion>
 - **Status / Notes**: pending
 
 ## Dead Ends (Do Not Retry)

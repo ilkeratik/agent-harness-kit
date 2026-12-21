@@ -12,8 +12,8 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     diff_args=(diff --cached -U0)
   fi
 
-  # 1. Zero leftover [DEBUG-*] instrumentation in staged, unstaged, or untracked files
-  debug_hits="$(git "${diff_args[@]}" -- ':!*.md' ':!scripts/verify-floor.sh' ':!scripts/validate-harness.py' ':!scripts/hooks/*' ':!.agents/hooks/*' 2>/dev/null | grep -E '^\+.*\[DEBUG-' || true)"
+  # 1. Zero leftover [DEBUG-xxxx] instrumentation in staged, unstaged, or untracked files (ignores literal [DEBUG-*] doc placeholders)
+  debug_hits="$(git "${diff_args[@]}" -- ':!*.md' ':!scripts/verify-floor.sh' ':!scripts/validate-harness.py' ':!scripts/hooks/*' ':!.agents/hooks/*' 2>/dev/null | grep -E '^\+.*\[DEBUG-[A-Za-z0-9_-]' || true)"
   untracked_files=()
   while IFS= read -r uf; do
     [ -n "$uf" ] || continue
@@ -24,7 +24,7 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   done < <(git ls-files --others --exclude-standard 2>/dev/null || true)
 
   if [ "${#untracked_files[@]}" -gt 0 ]; then
-    untracked_debug="$(grep -HnE '\[DEBUG-' "${untracked_files[@]}" 2>/dev/null || true)"
+    untracked_debug="$(grep -HnE '\[DEBUG-[A-Za-z0-9_-]' "${untracked_files[@]}" 2>/dev/null || true)"
     [ -n "$untracked_debug" ] && debug_hits="${debug_hits}${debug_hits:+$'\n'}${untracked_debug}"
   fi
 
@@ -46,6 +46,22 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     echo "FAIL [suppressions]: Newly added lint/type suppression detected in working tree:"
     echo "$supp_hits" | head -n 5
     echo "  FIX: Resolve the underlying type/lint issue instead of suppressing it (or document explicit waiver if required by CONSTRAINTS.md)."
+    fail=1
+  fi
+
+  # 2b. Base-branch verifier-integrity check: block newly skipped/disabled tests without explicit waiver:
+  # Portable POSIX ERE boundaries prevent false positives on conditional @pytest.mark.skipif / @unittest.skipIf.
+  skip_pat='(@pytest\.mark\.skip($|[^[:alnum:]_])|(^|[^[:alnum:]_])pytest\.skip[[:space:]]*\(|@unittest\.skip($|[^[:alnum:]_])|(^|[^[:alnum:]_])(it|test|describe)\.skip[[:space:]]*\(|(^|[^[:alnum:]_])(xit|xdescribe)[[:space:]]*\()'
+  skip_hits="$(git "${diff_args[@]}" -- ':!*.md' ':!scripts/verify-floor.sh' ':!scripts/validate-harness.py' ':!scripts/hooks/*' ':!.agents/hooks/*' 2>/dev/null | grep -E '^\+' | grep -E "$skip_pat" | grep -vi 'waiver:' || true)"
+  if [ "${#untracked_files[@]}" -gt 0 ]; then
+    untracked_skip="$(grep -HnE "$skip_pat" "${untracked_files[@]}" 2>/dev/null | grep -vi 'waiver:' || true)"
+    [ -n "$untracked_skip" ] && skip_hits="${skip_hits}${skip_hits:+$'\n'}${untracked_skip}"
+  fi
+
+  if [ -n "$skip_hits" ]; then
+    echo "FAIL [verifier-weakening]: Newly skipped or disabled test detected (never weaken the verifier to turn red green):"
+    echo "$skip_hits" | head -n 5
+    echo "  FIX: Fix the failing behavior instead of skipping the test (or document 'waiver: <reason>' if intentionally deferred)."
     fail=1
   fi
 fi
@@ -87,4 +103,19 @@ if [ "$fail" -ne 0 ]; then
   exit 1
 fi
 
-echo "verify-floor: OK"
+# 6. Deterministic diff risk-tier classification stamp (Claude Approvals risk-based review routing)
+risk_tier="LOW"
+changed_count=0
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  changed_paths="$({ git diff --name-only HEAD 2>/dev/null || true; git ls-files --others --exclude-standard 2>/dev/null || true; } | sort -u | sed '/^$/d')"
+  if [ -n "$changed_paths" ]; then
+    changed_count="$(printf '%s\n' "$changed_paths" | wc -l | tr -d ' ')"
+    if printf '%s\n' "$changed_paths" | grep -Eiq '(auth|billing|security|crypto|schema|migration|hooks|CONSTRAINTS\.md|plugin\.json|mcp|settings\.json|verify-floor\.sh)'; then
+      risk_tier="HIGH"
+    elif [ "$changed_count" -ge 4 ] || printf '%s\n' "$changed_paths" | grep -Eq '^(src|app|lib|server|pkg)/'; then
+      risk_tier="MEDIUM"
+    fi
+  fi
+fi
+
+echo "verify-floor: OK [risk=${risk_tier}, changed=${changed_count}]"

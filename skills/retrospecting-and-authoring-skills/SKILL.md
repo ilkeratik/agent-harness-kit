@@ -1,55 +1,42 @@
 ---
 name: retrospecting-and-authoring-skills
-description: Use after recurring agent friction, failed runs, or when creating, refining, or pruning skills, rules, and harness hooks. Analyzes session traces, promotes fixes to the most deterministic layer first, enforces cross-agent compatibility (Antigravity, Kilo Code, Open Agent Skills), and runs skill trigger/outcome evals.
+description: Use after recurring agent friction, failed runs, or when unhobbling, creating, refining, or pruning skills, rules, and harness hooks. Audits session traces, moves hard invariants from prose prompts to deterministic deny-rules and hooks, curates high-signal Gotchas, enforces cross-agent compatibility (Antigravity, Kilo Code, Open Agent Skills), and runs skill trigger/outcome evals.
 ---
-# Retrospecting and Authoring Skills
+# Retrospecting, Unhobbling & Authoring Skills
 
-Every repeated agent mistake is a **harness bug**, not a reason to write a longer prompt. Promote lessons into the most deterministic, lowest-token layer possible—and test skills like code.
+Best practices live in **your setup, not longer prompts**. Every repeated agent mistake or wasted token loop is a harness design problem: move hard boundaries into deterministic hooks/deny-rules, strip obsolete prompt crutches, and test skills like code.
 
 ## When to Use vs. Skip
-- **Use when**: A task hit avoidable retries/doom-loops, a new repeatable workflow emerged, a skill misfired or bloated context, or you are auditing/pruning rules after a model upgrade.
-- **When NOT to use**: One-off typos, project-specific bug fixes that belong in a unit test, or `kgflow`-enabled repos where you should stage via `kg_record_lesson` → `kg_propose_boost` instead of directly editing skills.
+- **Use when**: Sessions hit retries/churn, prompts or `AGENTS.md`/`CLAUDE.md` accumulated bloat, a model upgrade made old crutches counterproductive (**unhobbling**), or you are authoring/pruning skills and hooks.
+- **When NOT to use**: One-off typos, project-specific bugs belonging in a unit test, or `.kgflow/` repos where lessons stage via `kg_learn(action="record" -> "propose")` (`kgflow boost apply`).
 
-## Gated Retro & Authoring Loop
+## Gated Retro, Unhobbling & Authoring Loop
 ```markdown
 Retro & Skill Authoring Progress:
-- [ ] Gate 1: Trace Audit (inspect transcript/diff/dead-ends; isolate root friction)
-- [ ] Gate 2: Harness Promotion Ladder (pick deterministic sensor before prose)
-- [ ] Gate 3: Author or Prune (lean SKILL.md + references/, cross-agent portable)
-- [ ] Gate 4: Skill Eval & GC (test trigger precision, A/B overhead, prune stale rules)
+- [ ] Gate 1: Trace & Prompt Audit (run triage-traces.py; isolate friction + legacy crutches)
+- [ ] Gate 2: Setup-Over-Prompts Ladder (deny-rules & hooks -> skill Gotchas -> lean repo map)
+- [ ] Gate 3: Author or Unhobble (lean SKILL.md <=100 lines, Gotchas focus, cross-agent portable)
+- [ ] Gate 4: Skill Eval & Sleep-Time GC (trigger separation, A/B cost check, consolidate stale lessons)
 ```
 
-### Gate 1: Trace Audit (Evidence Over Intuition)
-Run `python3 scripts/triage-traces.py <transcript.jsonl>` first (or inspect `git log` / `PLAN.md` Dead Ends) to deterministically surface edit-churn hotspots, repeated failing commands, hook denials, and context floods, then classify *why* the agent struggled:
-1. **Missing visibility/sensor** (couldn't see lint, types, runtime logs, or UI).
-2. **Missing deterministic guardrail** (stopped without verifying, edited protected file, looped on same edit/command).
-3. **Missing repeatable procedure** (multi-step domain workflow pasted repeatedly).
-4. **Prompt bloat / stale rule** (contradictory or model-obsolete instructions causing busywork).
+### Gate 1: Trace & Unhobbling Audit (Data Over Intuition)
+Run `python3 scripts/triage-traces.py <transcript.jsonl>` (and `kg_learn(action="audit")` if `kgflow` is active) to detect:
+1. **Missing sensor / deterministic guardrail**: Edit churn (`>=3` edits/file), repeated failing commands, or unverified stops.
+2. **Legacy Harness Shackles (*Unhobbling* 9 Anti-Patterns)**: Redundant re-read/verification rituals (+23% cost), per-tool-call secondary reviewers (+89% cost), forced `<thinking>` scaffolds, mandatory subagent delegation on small tasks (+55% cost), undersized panic budgets / "no clock" blindness, or `IMPORTANT`/`CRITICAL` booster spam (+11% cost).
 
-### Gate 2: Harness Promotion Ladder (Highest Leverage First)
-Always choose the **topmost** layer that solves the issue (see [references/skill-eval-and-harness-ladder.md](references/skill-eval-and-harness-ladder.md)):
-1. **Computational Sensor / Hook (0 prompt tokens, 100% deterministic)**: Custom linter with an LLM-remediation error message, structural/arch test, `scripts/verify-floor.sh`, Git hook, or `.agents/hooks.json` (`PreToolUse`/`PostToolUse`/`Stop`).
-2. **On-Demand Skill (progressive disclosure)**: Reusable multi-step workflow or domain playbook in `.agents/skills/<name>/SKILL.md` (discovered by default by both Antigravity and Kilo Code).
-3. **Repo Knowledge Base & Episodic Memory (`AGENTS.md` / `docs/` / `.agents/lessons.md`)**: Keep root `AGENTS.md` ≤ ~100 lines (table of contents + validation menu + links to `docs/`). In non-`kgflow` repos, persist reusable cross-session pitfalls in `.agents/lessons.md` (capped at ≤ 30 entries with `last_verified` date/SHA; prune stale entries).
+### Gate 2: Setup-Over-Prompts Promotion Ladder
+Choose the **topmost** deterministic layer (see [references/skill-eval-and-harness-ladder.md](references/skill-eval-and-harness-ladder.md)):
+1. **Deny Rules & Lifecycle Hooks (0 tokens, 100% enforcement)**: *If it must happen every time without exception, it does not belong as prose in `AGENTS.md`/`CLAUDE.md`.* Use `PreToolUse` deny-rules, `Stop` verification hooks (`stop-verify-gate.sh` / exit-code-2 pattern), `scripts/verify-floor.sh`, or custom linters.
+2. **On-Demand Skill with Living `## Gotchas`**: Reusable workflow in `.agents/skills/<name>/SKILL.md` focused on **Gotchas**—where default model priors diverge from repo reality—not generic textbook advice.
+3. **Lean Repo Map & Consolidated Memory**: Keep `AGENTS.md` / `CLAUDE.md` `<= ~100` lines (strip discoverable directory trees and frantic warnings). Periodically run sleep-time consolidation ("Dreaming": `kg_learn(action="consolidate")` or prune `.agents/lessons.md` `<=30` entries).
 
-*(In `kgflow`-enabled repos: record verified insights with `kg_record_lesson` → `kg_propose_boost` and let the human apply via `kgflow boost apply <id>`.)*
+### Gate 3: Cross-Agent Skill Standards (Antigravity + Kilo Code + Open Standard)
+- **Strict Frontmatter**: Only `name` (kebab-case matching folder) and `description` (`<=1024` chars stating *what* it does and *when* to trigger—sole routing signal in shared skill pools).
+- **Lean `SKILL.md` (`<=100` lines), Fat `references/` & `scripts/`**: Specify *intent + invariants + Done-When + fast-path escape hatch*, never rigid step-by-step micromanagement.
 
-### Gate 3: Cross-Agent Skill Authoring Standards (Antigravity + Kilo Code + Open Standard)
-When writing or updating a skill:
-- **Strict Frontmatter**: Only standard keys (`name`: lowercase/hyphens, ≤ 64 chars, matches folder name; `description`: ≤ 1024 chars, explicitly stating *what* it does and *when* to trigger). Kilo Code loads all skills into a shared pool—your `description` is the sole trigger signal.
-- **Lean `SKILL.md`, Fat `references/`**: Keep `SKILL.md` under ~100–120 lines; move templates, checklists, and deep examples into `references/` and deterministic helpers into `scripts/`.
-- **Tool-Agnostic Wording**: Never hardcode single-IDE tool names as the only path; phrase capabilities generically (e.g., *"spawn an isolated read-only reviewer subagent"* rather than locking to one harness's tool name).
-- **Intent + Decision Procedure + Escape Hatch**: State *why* a gate exists and when to skip it so small tasks never pay ceremony tax.
+### Gate 4: Skill Eval & Model-Upgrade GC
+1. **Trigger Separation**: Verify positive + near-miss negative prompts in `evals/trigger-eval-cases.json` (`python3 scripts/validate-harness.py`).
+2. **A/B Cost vs. Lift**: Keep a rule/skill only while it measurably reduces failures without inflating turns/tokens; log cuts in `evals/rejected-proposals.md`.
 
-### Gate 4: Skill Eval & Entropy Garbage Collection
-Before keeping any new/edited skill:
-1. **Trigger Check**: Test 3–5 positive prompts (must trigger) and 3–5 near-miss negative prompts (must NOT trigger) against the `description`.
-2. **Value vs. Bloat Check**: Confirm the skill measurably reduces failures without adding unnecessary steps or token bloat compared to a baseline run.
-3. **Model-Upgrade GC**: Periodically delete rigid workarounds written for older models that now slow down or fight stronger models.
-
-## Anti-Rationalization Guards
-| Excuse / Trap | Reality & Required Action |
-| :--- | :--- |
-| "I'll just add another paragraph to `AGENTS.md`" | Bloated always-on rules cut success rates and raise cost ~20%. Promote to a linter/hook or on-demand skill. |
-| "I'll create a new skill for every small convention" | Overlapping skills degrade trigger accuracy. Keep the skill suite small, orthogonal, and non-overlapping. |
-| "The skill sounds good on paper, ship it" | Untested descriptions misfire or never load. Verify trigger boundaries and check for bloat. |
+## Gotchas
+- **Shouting in Markdown**: Adding `CRITICAL: MUST ALWAYS` to `AGENTS.md` taxes every turn by ~11% while still failing probabilistically—write a 5-line check in `verify-floor.sh` or `write-scope-fence.sh` instead.

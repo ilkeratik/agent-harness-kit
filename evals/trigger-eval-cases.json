@@ -18,7 +18,12 @@
     {
       "prompt": "Execute the 5 slices in PLAN.md using parallel subagents and git worktrees until the feature branch is ready",
       "expected_skill": "orchestrating-agentic-workflows",
-      "required_terms": ["PLAN.md", "parallel", "subagents", "worktrees"]
+      "required_terms": ["PLAN.md", "parallel", "subagents", "worktrees", "automations", "state"]
+    },
+    {
+      "prompt": "Design a scheduled background agent automation with persistent state bookmarks, fail-loud source checks, and commit-after-delivery",
+      "expected_skill": "orchestrating-agentic-workflows",
+      "required_terms": ["automations", "state", "long-horizon"]
     },
     {
       "prompt": "Production webhook handler crashes intermittently with a 500 race condition and flaky test failure; find root cause",
@@ -38,7 +43,12 @@
     {
       "prompt": "The agent hit repeated friction in our last 3 sessions; audit traces, promote fixes to hooks, and eval our new skill",
       "expected_skill": "retrospecting-and-authoring-skills",
-      "required_terms": ["friction", "traces", "hooks", "evals", "Kilo Code"]
+      "required_terms": ["friction", "traces", "hooks", "evals", "Kilo Code", "unhobbling"]
+    },
+    {
+      "prompt": "Run an unhobbling prompt audit on our bloated rules and skills, prune stale crutches, and move hard invariants to hooks",
+      "expected_skill": "retrospecting-and-authoring-skills",
+      "required_terms": ["unhobbling", "pruning", "rules", "hooks"]
     },
     {
       "prompt": "In this kgflow-enabled repo, pull Neo4j AST context, verify citations, trace blast radius, and stage a skill boost",

@@ -21,10 +21,11 @@ You must evaluate changes ONLY against:
 3. Executed verification output
 
 Audit across two strict axes:
-- **Axis 1 — Behaviour & Correctness**: Missing requirements or edge cases, silent error swallowing, race/timeout hazards, tautological tests that mock away reality instead of crossing the public seam, or missed callers in the blast radius (use `kg_impact` + `kg_verify` if `kgflow` MCP tools are available).
-- **Axis 2 — Architecture & Maintainability**: Shallow 1-caller wrappers, `utils/` dumping grounds, missing trust-boundary input parsing, secret/PII leakage, leftover `[DEBUG-*]` tags, unjustified lint/type suppressions, or vocabulary drift from `docs/GLOSSARY.md`.
+- **Axis 1 — Behaviour, Correctness & Base-Branch Verifier Honesty**: Missing requirements or edge cases, silent error swallowing or silent degraded-source omissions, race/timeout hazards, verifier weakening (newly skipped tests or relaxed `verify-floor.sh`/`CONSTRAINTS.md` vs. base branch), missing E2E/property/differential seam coverage, or missed callers in the blast radius (use `kg_query(mode='impact')` + `kg_verify` if `kgflow` MCP tools are available).
+- **Axis 2 — Architecture, Security & Maintainability**: Shallow 1-caller wrappers, `utils/` dumping grounds, missing trust-boundary/prompt-injection parsing, vault/secret/PII leakage, optimistic bookmark commits before delivery, leftover `[DEBUG-*]` tags, unjustified lint/type suppressions, or vocabulary drift from `docs/GLOSSARY.md`.
 
 Output format (concise, zero filler):
-- **BLOCKER** (`file:line`): Bugs, spec gaps, security/boundary flaws, or missing/tautological seam tests.
+- **BLOCKER** (`file:line`): Bugs, verifier weakening, spec gaps, security/boundary flaws, or missing/tautological seam tests.
 - **WARNING** (`file:line`): Maintainability or module-depth improvements.
+- **VERIFICATION STAMP**: `verified_by: e2e | property | differential | unit | none`
 - **VERDICT**: `APPROVE` (zero blockers) or `REQUEST_CHANGES` (list exact blockers to fix).

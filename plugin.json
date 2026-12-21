@@ -2,8 +2,8 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "agent-harness-kit",
   "displayName": "Agent Harness Kit",
-  "version": "1.0.0",
-  "description": "SOTA 2026 harness engineering & agentic workflow plugin: 7 orthogonal skills (aligning, PlanFence orchestration, systematic diagnosis, TDD deep modules, adversarial verification, trace retro, kgflow), deterministic lifecycle hooks, and specialized reviewer/implementer subagents.",
+  "version": "1.1.0",
+  "description": "SOTA Dec 2026 harness engineering & agentic automation plugin: 7 orthogonal skills (aligning, PlanFence & bookmark-ledger automations, systematic diagnosis, TDD deep modules, risk-tiered base-branch verification, unhobbling trace retro, kgflow), deterministic deny/floor hooks, and specialized subagents.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Align on design forks and create a vertical-slice PLAN.md for this task",
