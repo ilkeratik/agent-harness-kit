@@ -86,3 +86,7 @@ python3 scripts/validate-harness.py
 # Or validate with Antigravity CLI (zero errors; multi-tool .kilo/ files safely ignored)
 agy plugin validate .
 ```
+
+---
+
+Built by [İlker Atik](https://ilkeratik.com).
